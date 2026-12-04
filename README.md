@@ -90,6 +90,47 @@ with the native profile shown under [Usage](#start-the-server); six
 Qwen2.5/SmolLM2 models used earlier flag sets, listed in the
 [measurement sources](docs/model-coverage-a100-perf-table.md#측정-출처).
 
+### Agent workflows and long-context benchmarks
+
+In a November 26 BF16 comparison on two A100s, Riley and vLLM 0.27.1+cu129
+took turns serving Qwen2.5-Coder-7B-Instruct on each GPU. The fixed decode
+test used the same input tokens and cache hits, with 64 output tokens per
+request. Riley used the registered wide-prefill configuration. The C16
+workflow used two tool calls and natural-length answers, with targets of
+5 s to first final content, 8 s to completion and an 80 ms p95 content gap.
+
+| Metric | vLLM | Riley |
+|---|---:|---:|
+| Fixed decode TPOT p50 | 46.08–49.59 ms | 11.91–12.29 ms |
+| Fixed decode content gap p95 | 99.06–105.50 ms | 12.02–15.55 ms |
+| C16 final answer start p95 | 12.83–13.24 s | 7.80–7.81 s |
+| C16 workflow completion p95 | 20.35–20.79 s | 9.41–9.49 s |
+| C16 workflows meeting the latency and correctness targets | 0/32 on each GPU | 9/32 and 11/32 |
+
+All 176 natural-length workflows across the four runs passed the basic answer
+checks. A separate fixed-tile comparison with two overlapping streams found
+Riley/vLLM TPOT p50 ratios of 0.923–0.962 for Qwen2.5-3B-Instruct and
+0.978–0.993 for Coder-7B.
+[Coder-7B crossover results](benchmarks/evidence/20261124-agentic-serving/coder-vllm-crossover-20261126-verified.json) ·
+[Fixed-tile decode results](benchmarks/evidence/20261124-agentic-serving/model-decode-verified.json)
+
+| A100 workload | Change | Measured result |
+|---|---|---|
+| Coder-7B tool workflow, C16 | Execute two tool calls with known arguments in the app, keeping the final prompt identical | Completion p95 fell from 8.99–9.18 s to 5.31–5.33 s. Workflows meeting the test targets rose from 11–13/32 to 32/32 on each GPU. [Tool execution comparison](benchmarks/evidence/20261124-agentic-serving/named-tool-crossover-67-20261126-verified.json) |
+| Coder-7B report app, C16 | Execute two tool calls with known arguments in the app and forward the requested SQLite records | Completion p95 fell from 11.61–11.70 s to 5.34–5.37 s. Workflows meeting the test targets rose from 8/32 to 32/32 in both comparisons. [Report app benchmark](benchmarks/evidence/20261124-agentic-serving/report-app-a100-20261127-verified.json) |
+| Qwen2.5-7B-Instruct, 24 long-document questions with fixed-tile attention | Select eight relevant passages with BM25 | Median prompt length fell from 14,532 to 363 tokens. Completion p95 fell from 3.020 s to 0.735 s, and answers matching amounts, citations and format rose from 15/24 to 24/24. [Long-document benchmark](benchmarks/evidence/20261124-agentic-serving/long-search-a100-20261127-verified.json) |
+| Coder-14B, C8 RAG and short C32 requests | Test an arrival-order prefill scheduler | On one A100, RAG first-content p95 fell from 1.852 s to 1.236 s and from 1.551 s to 1.218 s across two seeds (1.016× and 1.124× the recorded vLLM times). Short C32 first-content p50 rose 6.8–10.7% across the two A100s, so the scheduler remains experimental. [Scheduler crossover results](benchmarks/evidence/20261124-agentic-serving/arrival-pressure-verified.json) |
+
+In a Coder-7B replica test on separate A100 and RTX 4090 hosts, weighted
+routing and higher server concurrency moved 20-second bursts at eight
+workflows per second from 118–124/160 to 157–158/160 workflows meeting the
+test targets. Completion p95 fell from 20.41–23.32 s to 10.39–10.83 s. A
+separate 30-minute mixed-load run on the same hardware met its targets on
+all 1,137 uncancelled workflows, with 5.37 s completion p95. Both tests used
+independent replicas and a client-side test router.
+[Burst comparison](benchmarks/evidence/20261124-agentic-serving/phase05-hetero-8-tail-20261126-verified.json) ·
+[Mixed-load results](benchmarks/evidence/20261124-agentic-serving/phase05-heterogeneous-load-20261126-verified.json)
+
 ### Two GPUs: Qwen2.5-32B with tensor parallelism
 
 Qwen2.5-32B-Instruct does not fit on one 40 GB A100 for either engine. With
@@ -130,6 +171,19 @@ a shared prefix it costs nothing measurable. See the
 [prefix cache](docs/prefix-cache.md) for sizing, guarantees and limits; clients
 can infer each other's recent prefixes, so enable it only among clients that
 may share that knowledge.
+
+In the benchmark used to validate the opt-in 32K profile, Qwen2.5-7B-Instruct
+reused 30,256 of 30,828 input tokens from an earlier turn on one A100. First
+content arrived in 0.74 s versus 21.89 s from a cold cache. The warm measurement
+starts when the follow-up is submitted and excludes the earlier turn.
+[32K profile and cache measurements](docs/agentic-serving/02-prefill-and-reuse.md#공개-표본의-이전-문맥을-이어받은-qwen-32k-결과)
+
+A cache bookkeeping change cut the CPU time to publish two independent 32K
+prefixes in 32-token chunks from 7.314 ms to 0.117 ms on Apple M4. The
+corresponding 30K serving test produced identical responses, and the change
+in follow-up latency differed between the two A100s.
+[CPU benchmark](benchmarks/evidence/20261124-agentic-serving/prefix-recency-per-root-verified.json) ·
+[A100 comparison](benchmarks/evidence/20261124-agentic-serving/prefix-recency-per-root-gpu-verified.json)
 
 ### Output quality
 
