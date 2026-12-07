@@ -393,6 +393,134 @@ fn aging_prevents_prefill_starvation_under_a_one_token_budget() {
 }
 
 #[test]
+fn aged_prompt_behind_other_prompts_keeps_every_decoding_row() {
+    let config = SchedulerConfig {
+        iteration_token_budget: 8,
+        max_prefill_chunk_tokens: 8,
+        aging_threshold_ns: 5,
+        ..compact_config()
+    };
+    let mut scheduler = scheduler_with(config, 16);
+    let first_decoder = scheduler
+        .submit(RequestDescriptor::new(vec![10], 5), 0)
+        .expect("submit first decoder");
+    let second_decoder = scheduler
+        .submit(RequestDescriptor::new(vec![11], 5), 0)
+        .expect("submit second decoder");
+    let mut bases = HashMap::from([
+        (first_decoder.request_id(), 10),
+        (second_decoder.request_id(), 11),
+    ]);
+    let mut generated = HashMap::new();
+    let plan = take_plan(&mut scheduler, 0);
+    assert_eq!(plan.prefill_items().len(), 2);
+    settle_fake(&mut scheduler, &plan, &bases, &mut generated, 0);
+
+    let started = scheduler
+        .submit(RequestDescriptor::new(prompt(100, 20), 5), 1)
+        .expect("submit started prompt");
+    let aged = scheduler
+        .submit(RequestDescriptor::new(prompt(200, 20), 5), 1)
+        .expect("submit aged prompt");
+    bases.insert(started.request_id(), 100);
+    bases.insert(aged.request_id(), 200);
+
+    // Two decoding rows leave six rows, all taken by the first prompt.
+    let plan = take_plan(&mut scheduler, 1);
+    assert_eq!(plan.decode_items().len(), 2);
+    assert_eq!(plan.prefill_items().len(), 1);
+    assert_eq!(plan.prefill_items()[0].request_id(), started.request_id());
+    settle_fake(&mut scheduler, &plan, &bases, &mut generated, 4);
+
+    // The second prompt has waited past the threshold and goes first, but it
+    // takes only the rows the decoders leave: both decoders still run.
+    let plan = take_plan(&mut scheduler, 10);
+    assert_eq!(plan.prefill_items().len(), 1);
+    assert_eq!(plan.prefill_items()[0].request_id(), aged.request_id());
+    assert_eq!(plan.prefill_items()[0].input_tokens().len(), 6);
+    let decoders: HashSet<_> = plan
+        .decode_items()
+        .iter()
+        .map(WorkItem::request_id)
+        .collect();
+    assert_eq!(
+        decoders,
+        HashSet::from([first_decoder.request_id(), second_decoder.request_id()])
+    );
+    assert_eq!(
+        scheduler
+            .metrics_snapshot()
+            .expect("aging metrics")
+            .aging_overrides,
+        1
+    );
+}
+
+#[test]
+fn admission_lookahead_admits_a_request_that_fits_behind_a_kv_blocked_head() {
+    for lookahead in [0, 2] {
+        let config = SchedulerConfig {
+            // Three promised 16-token blocks: the holder and the head need
+            // two each, the small request one.
+            max_promised_kv_blocks: 3,
+            ..compact_config()
+        };
+        let mut scheduler = scheduler_with(config, 16);
+        scheduler.set_admission_lookahead(lookahead);
+        let holder = scheduler
+            .submit(RequestDescriptor::new(prompt(1, 8), 25), 0)
+            .expect("submit holder");
+        let blocked = scheduler
+            .submit(RequestDescriptor::new(prompt(50, 8), 25), 0)
+            .expect("submit head that needs four blocks");
+        let small = scheduler
+            .submit(RequestDescriptor::new(prompt(90, 4), 4), 0)
+            .expect("submit small request");
+        let plan = take_plan(&mut scheduler, 1);
+        let planned: HashSet<_> = plan
+            .prefill_items()
+            .iter()
+            .map(WorkItem::request_id)
+            .collect();
+        assert!(planned.contains(&holder.request_id()));
+        assert!(!planned.contains(&blocked.request_id()));
+        assert_eq!(
+            planned.contains(&small.request_id()),
+            lookahead != 0,
+            "lookahead {lookahead}"
+        );
+    }
+}
+
+#[test]
+fn shortest_first_plans_the_smaller_remaining_prompt_first() {
+    for shortest in [false, true] {
+        let config = SchedulerConfig {
+            iteration_token_budget: 8,
+            max_prefill_chunk_tokens: 8,
+            aging_threshold_ns: 1_000,
+            ..compact_config()
+        };
+        let mut scheduler = scheduler_with(config, 16);
+        scheduler.set_prefill_shortest_first(shortest);
+        let long = scheduler
+            .submit(RequestDescriptor::new(prompt(1, 20), 4), 0)
+            .expect("submit long prompt");
+        let short = scheduler
+            .submit(RequestDescriptor::new(prompt(50, 4), 4), 0)
+            .expect("submit short prompt");
+        let plan = take_plan(&mut scheduler, 1);
+        let first = plan.prefill_items()[0].request_id();
+        let expected = if shortest {
+            short.request_id()
+        } else {
+            long.request_id()
+        };
+        assert_eq!(first, expected, "shortest_first {shortest}");
+    }
+}
+
+#[test]
 fn prefill_chunks_and_total_iteration_tokens_are_bounded() {
     let config = SchedulerConfig {
         iteration_token_budget: 5,
@@ -1630,6 +1758,38 @@ fn a_waiting_reader_never_continues_from_an_entry_of_the_emptied_cache() {
             .allocated_kv_blocks,
         0
     );
+}
+
+#[test]
+fn waiting_for_an_inflight_prefix_adopts_its_blocks_instead_of_recomputing() {
+    for wait in [false, true] {
+        let mut scheduler = cached_scheduler(wide_config(), 64, 64);
+        scheduler.set_prefix_wait_inflight(wait);
+        let mut clock = 1;
+        let shared = prompt(1, 40);
+        let first = scheduler
+            .submit(RequestDescriptor::new(shared.clone(), 2), clock)
+            .expect("first");
+        let second = scheduler
+            .submit(RequestDescriptor::new(shared.clone(), 2), clock)
+            .expect("second");
+        let completions = run_to_completion(&mut scheduler, &mut clock);
+        let cached = |id| {
+            completions
+                .iter()
+                .find(|completion| completion.request_id() == id)
+                .map(RequestCompletion::cached_prompt_tokens)
+                .expect("completion")
+        };
+        assert_eq!(cached(first.request_id()), 0);
+        // Waiting, the second prompt adopts the first one's two full blocks;
+        // otherwise both compute them in the same step.
+        assert_eq!(
+            cached(second.request_id()),
+            if wait { 32 } else { 0 },
+            "wait {wait}"
+        );
+    }
 }
 
 #[test]

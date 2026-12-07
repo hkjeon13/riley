@@ -1,0 +1,6 @@
+greedy-c1: 64 requests x 1 runs, outputs identical (vs sync-r1)
+    sync   output_tok_s=552.22  ttft_p50_ms=2.59  ttft_p95_ms=2.72  tpot_p50_ms=1.79  itl_p99_ms=1.91  e2e_p50_ms=115.60
+greedy-c32: 192 requests x 1 runs, outputs identical (vs sync-r1)
+    sync   output_tok_s=14424.97  ttft_p50_ms=5.20  ttft_p95_ms=7.75  tpot_p50_ms=2.11  itl_p99_ms=3.10  e2e_p50_ms=138.47
+greedy-c8: 192 requests x 1 runs, outputs identical (vs sync-r1)
+    sync   output_tok_s=4205.72  ttft_p50_ms=4.42  ttft_p95_ms=5.09  tpot_p50_ms=1.85  itl_p99_ms=2.51  e2e_p50_ms=121.32

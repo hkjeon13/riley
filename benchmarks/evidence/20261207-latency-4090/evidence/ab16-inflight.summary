@@ -1,0 +1,3 @@
+coldwave-c16: 32 requests x 6 runs, outputs identical (vs compute-r1)
+    compute output_tok_s=4747.77  ttft_p50_ms=36.20  ttft_p95_ms=59.01  tpot_p50_ms=2.44  itl_p99_ms=6.14  e2e_p50_ms=122.25
+    wait   output_tok_s=5274.90  ttft_p50_ms=30.73  ttft_p95_ms=38.85  tpot_p50_ms=2.35  itl_p99_ms=3.48  e2e_p50_ms=106.21

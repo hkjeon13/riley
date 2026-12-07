@@ -2413,6 +2413,73 @@ pub fn deterministic_bf16_argmax_fp32_ties<S: CudaExecutionStream + ?Sized>(
     }
 }
 
+/// U32 words per record of [`bf16_sample`]: logit row, uniform word,
+/// inverse temperature bits, top-p bits; word 0 returns the token.
+pub const BF16_SAMPLE_RECORD_WORDS: usize = 4;
+
+/// Samples one token per record from rows of `logits` on the device:
+/// temperature scaling, a top-p cut at whole BF16 values, and one draw that
+/// walks token IDs in ascending order with the record's uniform word. Word 0
+/// of each record is overwritten with the token (`u32::MAX` for an invalid
+/// record). Each row's reductions run in a fixed order, so a token does not
+/// depend on the other records. Not recordable in a step capture.
+///
+/// # Errors
+///
+/// Returns a dtype, shape, capacity, context, busy-state, launch, or completion
+/// error.
+pub fn bf16_sample<S: CudaExecutionStream + ?Sized>(
+    logits: &CudaBufferSpan<'_>,
+    records: &mut CudaBufferSpanMut<'_>,
+    record_count: u64,
+    logit_row_count: u64,
+    vocabulary_size: u64,
+    addressable: u64,
+    stream: &mut S,
+) -> CudaResult<()> {
+    const OPERATION: &str = "bf16_sample";
+    if vocabulary_size == 0
+        || vocabulary_size > u64::from(u32::MAX)
+        || addressable == 0
+        || addressable > vocabulary_size
+    {
+        return Err(CudaError::invalid_argument(
+            OPERATION,
+            "invalid sampling shape",
+        ));
+    }
+    let logit_bytes = logit_row_count
+        .checked_mul(vocabulary_size)
+        .and_then(|value| value.checked_mul(2))
+        .ok_or_else(|| CudaError::invalid_argument(OPERATION, "logits shape overflows"))?;
+    let record_bytes = record_count
+        .checked_mul(4 * BF16_SAMPLE_RECORD_WORDS as u64)
+        .ok_or_else(|| CudaError::invalid_argument(OPERATION, "record shape overflows"))?;
+    require_dtype(OPERATION, "logits", logits.dtype, CudaDType::BF16)?;
+    require_dtype(OPERATION, "records", records.dtype, CudaDType::U32)?;
+    require_capacity(OPERATION, "logits", logits.byte_len, logit_bytes)?;
+    require_capacity(OPERATION, "records", records.byte_len, record_bytes)?;
+    let stream = execution_stream_mut(stream);
+    validate_resources(OPERATION, stream, &[logits.buffer, records.buffer])?;
+    #[cfg(feature = "cuda")]
+    {
+        ffi::bf16_sample_execute(
+            logits.raw(),
+            records.raw(),
+            record_count,
+            logit_row_count,
+            vocabulary_size,
+            addressable,
+            &mut stream.native,
+        )
+    }
+    #[cfg(not(feature = "cuda"))]
+    {
+        let _ = (records, record_count, logit_row_count);
+        Err(CudaError::unavailable(OPERATION))
+    }
+}
+
 /// U32 words per row written by [`bf16_logprob_summary`].
 pub const BF16_LOGPROB_SUMMARY_WORDS: usize = 64;
 /// Largest `top_count` accepted by [`bf16_logprob_summary`].

@@ -969,19 +969,43 @@ impl PreparedLlamaBatchExecutor {
         destination: &mut [u8],
         stream: &mut CudaStream,
     ) -> LlamaBatchExecutorResult<()> {
+        self.download_greedy_rows_logits(output_slot, 1, destination, stream)
+    }
+
+    /// Downloads `row_count` consecutive vocabulary rows, from `first_slot`,
+    /// of a greedy iteration's gathered logits in one transfer (staged
+    /// through the I/O buffer in as few chunks as it holds).
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::download_greedy_row_logits`], for every row of the range.
+    pub fn download_greedy_rows_logits(
+        &mut self,
+        first_slot: usize,
+        row_count: usize,
+        destination: &mut [u8],
+        stream: &mut CudaStream,
+    ) -> LlamaBatchExecutorResult<()> {
+        let output_slot = first_slot;
         if self.is_poisoned() {
             return Err(LlamaBatchExecutorError::Poisoned);
         }
         if !self.output_ready {
             return Err(LlamaBatchExecutorError::OutputNotReady);
         }
-        if self.output_mode != BatchOutputMode::GreedyTokens || output_slot >= self.output_count {
+        if self.output_mode != BatchOutputMode::GreedyTokens
+            || row_count == 0
+            || output_slot
+                .checked_add(row_count)
+                .is_none_or(|end| end > self.output_count)
+        {
             return Err(LlamaBatchExecutorError::InvalidConfiguration {
                 field: "output_slot",
                 reason: "no greedy logits row at this output slot",
             });
         }
-        let row_bytes = self.vocabulary_size().saturating_mul(2);
+        let one_row_bytes = self.vocabulary_size().saturating_mul(2);
+        let row_bytes = one_row_bytes.saturating_mul(row_count);
         if destination.len() != row_bytes {
             return Err(LlamaBatchExecutorError::InvalidDownloadLength {
                 expected_bytes: row_bytes,
@@ -994,7 +1018,7 @@ impl PreparedLlamaBatchExecutor {
                 reason: "non-empty output has no cold-prepared device buffer",
             },
         )?;
-        let offset = u64::try_from(output_slot.saturating_mul(row_bytes)).map_err(|_| {
+        let offset = u64::try_from(output_slot.saturating_mul(one_row_bytes)).map_err(|_| {
             LlamaBatchExecutorError::InvalidConfiguration {
                 field: "output_slot",
                 reason: "row offset overflowed",
@@ -1113,6 +1137,98 @@ impl PreparedLlamaBatchExecutor {
         }
         .and_then(|()| {
             device.download_to_slice(0, destination, &mut self.owner.forward.io_staging, stream)
+        });
+        result.map_err(|source| {
+            poison_for_cuda_error(&mut self.owner.poisoned, &source);
+            batch_cuda(site, source)
+        })
+    }
+
+    /// Samples tokens on the device from rows of the completed greedy
+    /// iteration's gathered logits. `records` holds
+    /// [`riley_cuda::BF16_SAMPLE_RECORD_WORDS`] native-endian U32 words per
+    /// row to sample (output slot, uniform word, inverse temperature bits,
+    /// top-p bits); it is uploaded to `device`, sampled, and downloaded back,
+    /// with word 0 of each record replaced by the token (`u32::MAX` when the
+    /// record was invalid). See [`riley_cuda::bf16_sample`].
+    ///
+    /// # Errors
+    ///
+    /// Returns when execution did not produce greedy tokens, `records` is not
+    /// whole records or does not fit `device`, or CUDA fails.
+    pub fn sample_output_rows_on_device(
+        &mut self,
+        addressable: usize,
+        device: &mut CudaDeviceBuffer,
+        records: &mut [u8],
+        stream: &mut CudaStream,
+    ) -> LlamaBatchExecutorResult<()> {
+        if self.is_poisoned() {
+            return Err(LlamaBatchExecutorError::Poisoned);
+        }
+        if !self.output_ready {
+            return Err(LlamaBatchExecutorError::OutputNotReady);
+        }
+        if self.output_mode != BatchOutputMode::GreedyTokens {
+            return Err(LlamaBatchExecutorError::InvalidConfiguration {
+                field: "output_mode",
+                reason: "the completed iteration produced logits, not greedy tokens",
+            });
+        }
+        let record_bytes = riley_cuda::BF16_SAMPLE_RECORD_WORDS * U32_BYTES;
+        if records.is_empty() {
+            return Ok(());
+        }
+        if records.len() % record_bytes != 0 {
+            return Err(LlamaBatchExecutorError::InvalidDownloadLength {
+                expected_bytes: records.len() - records.len() % record_bytes,
+                actual_bytes: records.len(),
+            });
+        }
+        let record_count = records.len() / record_bytes;
+        let site = ExecutionSite::global(LlamaOp::OutputGather);
+        let invalid = |reason| LlamaBatchExecutorError::InvalidConfiguration {
+            field: "sampling_records",
+            reason,
+        };
+        let as_u64 = |value: usize| u64::try_from(value).map_err(|_| invalid("size overflowed"));
+        let logits_bytes = self
+            .output_count
+            .saturating_mul(self.vocabulary_size())
+            .saturating_mul(2);
+        let result = {
+            let logits = self.owner.gathered_logits.as_ref().ok_or(invalid(
+                "non-empty output has no cold-prepared device buffer",
+            ))?;
+            let logits = riley_cuda::CudaBufferSpan::new(
+                logits,
+                riley_cuda::CudaDType::BF16,
+                0,
+                as_u64(logits_bytes)?,
+            )
+            .map_err(|source| batch_cuda(site, source))?;
+            device
+                .upload_from_slice(0, records, &mut self.owner.forward.io_staging, stream)
+                .and_then(|()| {
+                    let mut spans = riley_cuda::CudaBufferSpanMut::new(
+                        device,
+                        riley_cuda::CudaDType::U32,
+                        0,
+                        u64::try_from(records.len()).unwrap_or(u64::MAX),
+                    )?;
+                    riley_cuda::bf16_sample(
+                        &logits,
+                        &mut spans,
+                        u64::try_from(record_count).unwrap_or(u64::MAX),
+                        u64::try_from(self.output_count).unwrap_or(u64::MAX),
+                        u64::try_from(self.vocabulary_size()).unwrap_or(u64::MAX),
+                        u64::try_from(addressable).unwrap_or(u64::MAX),
+                        stream,
+                    )
+                })
+        }
+        .and_then(|()| {
+            device.download_to_slice(0, records, &mut self.owner.forward.io_staging, stream)
         });
         result.map_err(|source| {
             poison_for_cuda_error(&mut self.owner.poisoned, &source);

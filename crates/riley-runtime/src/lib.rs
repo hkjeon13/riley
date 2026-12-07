@@ -30,9 +30,9 @@ pub use kernel::{
 #[cfg(feature = "cuda")]
 pub use riley_cuda::{
     AttentionBackend, AttentionPreference, AttentionSelectionTrace, BF16_LOGPROB_SUMMARY_WORDS,
-    CudaContext, CudaDeviceBuffer, CudaError, CudaEvent, CudaPeerAllReduceGroup, CudaRuntime,
-    CudaStream, set_native_d128_attention_flashinfer, set_native_flashinfer_generated_kv_chunk,
-    set_native_flashinfer_kv_chunk,
+    BF16_SAMPLE_RECORD_WORDS, CudaContext, CudaDeviceBuffer, CudaError, CudaEvent,
+    CudaPeerAllReduceGroup, CudaRuntime, CudaStream, set_native_d128_attention_flashinfer,
+    set_native_flashinfer_generated_kv_chunk, set_native_flashinfer_kv_chunk,
 };
 
 /// Static build information that does not initialize a CUDA device.

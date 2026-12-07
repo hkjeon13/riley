@@ -128,6 +128,9 @@ pub struct SchedulerMetricsSnapshot {
     pub prefix_cache_hit_tokens: u64,
     /// Blocks evicted from the prefix cache.
     pub prefix_cache_evicted_blocks: u64,
+    /// Planned iterations in which a waiting prompt took precedence through
+    /// the aging override (counted when planned, including later rollbacks).
+    pub aging_overrides: u64,
     /// Latest ownership and queue gauges.
     pub gauges: SchedulerGauges,
     /// Rolling queue wait for successfully admitted requests in nanoseconds.
@@ -192,6 +195,7 @@ pub struct SchedulerMetrics {
     decode_tokens: u64,
     prefix_cache_hit_tokens: u64,
     prefix_cache_evicted_blocks: u64,
+    aging_overrides: u64,
     gauges: SchedulerGauges,
     queue_wait_ns: RollingWindow,
     scheduler_cpu_ns: RollingWindow,
@@ -223,6 +227,7 @@ impl SchedulerMetrics {
             decode_tokens: 0,
             prefix_cache_hit_tokens: 0,
             prefix_cache_evicted_blocks: 0,
+            aging_overrides: 0,
             gauges: SchedulerGauges::default(),
             queue_wait_ns: RollingWindow::new(window_samples, "queue wait window")?,
             scheduler_cpu_ns: RollingWindow::new(window_samples, "scheduler CPU window")?,
@@ -333,6 +338,15 @@ impl SchedulerMetrics {
             &mut self.prefix_cache_evicted_blocks,
             "prefix_cache_evicted_blocks",
         )
+    }
+
+    /// Records one planned iteration that used the aging override.
+    ///
+    /// # Errors
+    ///
+    /// Returns a metric-overflow error without mutating the counter.
+    pub fn record_aging_override(&mut self) -> SchedulerResult<()> {
+        checked_increment(&mut self.aging_overrides, "aging_overrides")
     }
 
     /// Records rollback of a planned iteration.
@@ -471,6 +485,7 @@ impl SchedulerMetrics {
             decode_tokens: self.decode_tokens,
             prefix_cache_hit_tokens: self.prefix_cache_hit_tokens,
             prefix_cache_evicted_blocks: self.prefix_cache_evicted_blocks,
+            aging_overrides: self.aging_overrides,
             gauges: self.gauges,
             queue_wait_ns: self.queue_wait_ns.snapshot()?,
             scheduler_cpu_ns: self.scheduler_cpu_ns.snapshot()?,

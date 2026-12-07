@@ -2827,6 +2827,30 @@ mod cuda_backend {
             Ok(self)
         }
 
+        /// Plans prompts with fewer remaining tokens first (aged prompts in
+        /// arrival order); see `Scheduler::set_prefill_shortest_first`.
+        #[must_use]
+        pub fn with_prefill_shortest_first(mut self, enabled: bool) -> Self {
+            self.scheduler.set_prefill_shortest_first(enabled);
+            self
+        }
+
+        /// With the prefix cache, makes a prompt wait for another prompt that
+        /// is computing its next block; see `Scheduler::set_prefix_wait_inflight`.
+        #[must_use]
+        pub fn with_prefix_wait_inflight(mut self, enabled: bool) -> Self {
+            self.scheduler.set_prefix_wait_inflight(enabled);
+            self
+        }
+
+        /// Lets admission take up to `lookahead` requests that fit behind a
+        /// KV-blocked head; see `Scheduler::set_admission_lookahead`.
+        #[must_use]
+        pub fn with_admission_lookahead(mut self, lookahead: usize) -> Self {
+            self.scheduler.set_admission_lookahead(lookahead);
+            self
+        }
+
         /// Keeps up to `max_blocks` prompt KV blocks for later requests.
         ///
         /// # Errors
@@ -3077,6 +3101,17 @@ mod cuda_backend {
         automata: HashMap<Arc<Grammar>, Arc<Mutex<GrammarAutomaton>>>,
         top_logprobs: Vec<(u32, f64)>,
         row_logits: Vec<u8>,
+        /// Per-thread scratch for sampling plain sampled rows in parallel.
+        parallel_sampling: Vec<ParallelSamplingScratch>,
+        /// Logit rows of this step's plain sampled rows, in pre-pass order.
+        parallel_logits: Vec<Vec<u8>>,
+        /// The output-slot span of those rows when it comes down in one copy.
+        parallel_span_logits: Vec<u8>,
+        /// This step's pre-pass result per output slot.
+        presampled: Vec<Option<(u32, Option<f32>)>>,
+        /// Opt-in device sampling (`RILEY_GPU_SAMPLING=1`): record buffer and
+        /// host staging for [`riley_runtime::llama::PreparedLlamaBatchExecutor::sample_output_rows_on_device`].
+        gpu_sampling: Option<(riley_runtime::CudaDeviceBuffer, Vec<u8>)>,
         logprob_summaries: Vec<u8>,
         logprob_summary_device: Option<riley_runtime::CudaDeviceBuffer>,
         gpu_greedy: bool,
@@ -3094,6 +3129,75 @@ mod cuda_backend {
 
     /// Distinct grammars kept between requests.
     const MAX_CACHED_AUTOMATA: usize = 64;
+
+    /// Fewest plain sampled rows in a step worth the parallel pre-pass.
+    const PARALLEL_SAMPLING_MIN_ROWS: usize = 2;
+    /// Most threads the pre-pass uses.
+    const PARALLEL_SAMPLING_MAX_THREADS: usize = 8;
+
+    /// One thread's (output slot, token, log probability) results.
+    type PresampledRows = Vec<(usize, u32, Option<f32>)>;
+
+    /// One pre-pass thread's sampler and token mask.
+    struct ParallelSamplingScratch {
+        sampling: SamplingWorkspace,
+        allowed_tokens: Vec<bool>,
+    }
+
+    /// Samples one plain row exactly as the commit loop's full path does:
+    /// the finish-token mask, the greedy shortcut, then processing and one
+    /// draw from the request's own stream.
+    fn sample_plain_row(
+        scratch: &mut ParallelSamplingScratch,
+        addressable_tokens: usize,
+        logits: &[u8],
+        state: &mut GenerationState,
+    ) -> Result<(u32, Option<f32>), String> {
+        let allowed = &mut scratch.allowed_tokens;
+        allowed.fill(false);
+        allowed[..addressable_tokens].fill(true);
+        for &masked_id in state.masked_finish_token_ids() {
+            let index = usize::try_from(masked_id)
+                .map_err(|_| "masked token ID cannot index vocabulary".to_owned())?;
+            *allowed
+                .get_mut(index)
+                .ok_or_else(|| "masked token ID is outside vocabulary".to_owned())? = false;
+        }
+        let params = state.request().sampling_params;
+        let greedy = scratch
+            .sampling
+            .greedy_bf16_native(
+                logits,
+                TokenConstraints::AllowedMask(allowed),
+                state.history_token_ids(),
+                params,
+            )
+            .map_err(|source| format!("sampling failed: {source}"))?;
+        let sample = if let Some(sample) = greedy {
+            state
+                .pre_step()
+                .map_err(|source| format!("sampling RNG failed: {source}"))?;
+            sample
+        } else {
+            let distribution = scratch
+                .sampling
+                .process_bf16_native(
+                    logits,
+                    TokenConstraints::AllowedMask(allowed),
+                    state.history_token_ids(),
+                    params,
+                )
+                .map_err(|source| format!("sampling failed: {source}"))?;
+            distribution
+                .sample(
+                    state
+                        .sampling_rng()
+                        .map_err(|source| format!("sampling RNG failed: {source}"))?,
+                )
+                .map_err(|source| format!("sampling RNG failed: {source}"))?
+        };
+        Ok((sample.token_id(), sample.token_logprob()))
+    }
 
     fn token_index(
         model: &LoadedModel,
@@ -3172,6 +3276,25 @@ mod cuda_backend {
             } else {
                 None
             };
+            // Experimental, output-changing device sampler; off unless the
+            // environment asks for it (docs/latency-plan/phase-2-host-sampling.md).
+            let gpu_sampling = if resources.gpu_greedy
+                && output_capacity != 0
+                && std::env::var("RILEY_GPU_SAMPLING").is_ok_and(|value| value == "1")
+            {
+                let bytes = output_capacity * riley_runtime::BF16_SAMPLE_RECORD_WORDS * 4;
+                Some((
+                    resources
+                        .context
+                        .allocate_device_buffer(bytes as u64)
+                        .map_err(|source| {
+                            internal(format!("GPU sampling allocation failed: {source}"))
+                        })?,
+                    Vec::with_capacity(bytes),
+                ))
+            } else {
+                None
+            };
             let request_capacity = resources
                 .scheduler
                 .config()
@@ -3247,6 +3370,11 @@ mod cuda_backend {
                 automata: HashMap::new(),
                 top_logprobs: Vec::new(),
                 row_logits: Vec::new(),
+                parallel_sampling: Vec::new(),
+                parallel_logits: Vec::new(),
+                parallel_span_logits: Vec::new(),
+                presampled: Vec::new(),
+                gpu_sampling,
                 logprob_summaries,
                 logprob_summary_device,
                 gpu_greedy: resources.gpu_greedy,
@@ -3418,6 +3546,244 @@ mod cuda_backend {
             Ok(events)
         }
 
+        /// Samples on the device the rows of `rows` that only scale by a
+        /// temperature and cut by top-p (no penalty, no masked finish tokens),
+        /// drawing each row's uniform word from its request's own stream, and
+        /// removes them from `rows`. Opt-in and output-changing: the device
+        /// sampler does not reproduce the host sampler's bits.
+        fn sample_rows_on_device(
+            &mut self,
+            rows: &mut Vec<(usize, usize)>,
+        ) -> Result<(), BackendError> {
+            let Some((device, records)) = self.gpu_sampling.as_mut() else {
+                return Ok(());
+            };
+            records.clear();
+            let mut sampled = Vec::new();
+            rows.retain(|&(slot_index, request_index)| {
+                let state = &self.requests[request_index].state;
+                let params = state.request().sampling_params;
+                let top_p = params.top_p.unwrap_or(1.0);
+                let eligible = params.temperature > 0.0
+                    && params.repetition_penalty.to_bits() == 1.0_f32.to_bits()
+                    && state.masked_finish_token_ids().is_empty()
+                    && top_p > 0.0
+                    && top_p <= 1.0;
+                if eligible {
+                    sampled.push((slot_index, request_index));
+                }
+                !eligible
+            });
+            if sampled.is_empty() {
+                return Ok(());
+            }
+            for &(slot_index, request_index) in &sampled {
+                let state = &mut self.requests[request_index].state;
+                let params = state.request().sampling_params;
+                #[allow(clippy::cast_possible_truncation)]
+                let top_p = params.top_p.unwrap_or(1.0) as f32;
+                let word = state
+                    .sampling_rng()
+                    .map_err(|source| internal(format!("sampling RNG failed: {source}")))?
+                    .next_u32()
+                    .map_err(|source| internal(format!("sampling RNG failed: {source:?}")))?;
+                let slot =
+                    u32::try_from(slot_index).map_err(|_| internal("output slot overflowed"))?;
+                for value in [
+                    slot,
+                    word,
+                    (1.0_f32 / params.temperature).to_bits(),
+                    top_p.to_bits(),
+                ] {
+                    records.extend_from_slice(&value.to_ne_bytes());
+                }
+            }
+            let (executor, stream) = self
+                .executor
+                .as_mut()
+                .zip(self.stream.as_mut())
+                .ok_or_else(|| internal("batch executor is already closed"))?;
+            executor
+                .sample_output_rows_on_device(self.addressable_tokens, device, records, stream)
+                .map_err(|source| internal(format!("GPU sampling failed: {source}")))?;
+            let record_bytes = riley_runtime::BF16_SAMPLE_RECORD_WORDS * 4;
+            for (&(slot_index, _), record) in sampled.iter().zip(records.chunks_exact(record_bytes))
+            {
+                let token = u32::from_ne_bytes([record[0], record[1], record[2], record[3]]);
+                if token == u32::MAX {
+                    return Err(internal("GPU sampling rejected a record"));
+                }
+                *self
+                    .presampled
+                    .get_mut(slot_index)
+                    .ok_or_else(|| internal("output slot is outside the step"))? =
+                    Some((token, None));
+            }
+            Ok(())
+        }
+
+        /// Samples the step's plain sampled rows (no grammar, no log
+        /// probabilities, not greedy) on several threads before the ordered
+        /// commit loop, which then takes their tokens. Each row belongs to a
+        /// different request and draws from that request's own stream, and
+        /// each thread runs the same sampler as the commit loop, so tokens are
+        /// those of sampling the rows one after another.
+        #[allow(
+            clippy::too_many_lines,
+            reason = "Select, download, sample in parallel and record the rows in one ordered pass"
+        )]
+        fn presample_plain_rows(
+            &mut self,
+            plan: &riley_scheduler::IterationPlan,
+            gpu_greedy: bool,
+        ) -> Result<(), BackendError> {
+            self.presampled.clear();
+            self.presampled.resize(plan.output_slots().len(), None);
+            if !gpu_greedy {
+                return Ok(());
+            }
+            let mut rows = Vec::new();
+            for &slot in plan.output_slots() {
+                let item = plan
+                    .prefill_items()
+                    .iter()
+                    .chain(plan.decode_items())
+                    .find(|item| item.output_slot() == Some(slot))
+                    .ok_or_else(|| internal("output slot has no scheduler work item"))?;
+                let request_index = self
+                    .request_index_by_scheduler(item.request_id())
+                    .ok_or_else(|| internal("iteration references unknown request"))?;
+                let request = &self.requests[request_index];
+                let params = request.state.request().sampling_params;
+                let plain_sampled = request.structured.is_none()
+                    && request.logprobs_top.is_none()
+                    && gpu_greedy_ineligibility(
+                        true,
+                        true,
+                        params.temperature,
+                        params.repetition_penalty,
+                        !request.state.masked_finish_token_ids().is_empty(),
+                    )
+                    .is_some();
+                if plain_sampled {
+                    let slot_index = usize::try_from(slot.get())
+                        .map_err(|_| internal("output slot overflowed"))?;
+                    rows.push((slot_index, request_index));
+                }
+            }
+            if self.gpu_sampling.is_some() {
+                self.sample_rows_on_device(&mut rows)?;
+            }
+            if rows.len() < PARALLEL_SAMPLING_MIN_ROWS {
+                return Ok(());
+            }
+            let row_bytes = self.sampling.vocabulary_size() * 2;
+            if self.parallel_logits.len() < rows.len() {
+                self.parallel_logits.resize_with(rows.len(), Vec::new);
+            }
+            // Rows that sit close together come down in one transfer; sparse
+            // rows one by one, so greedy rows between them are not copied.
+            let first_slot = rows.iter().map(|&(slot, _)| slot).min().unwrap_or(0);
+            let span = rows.iter().map(|&(slot, _)| slot).max().unwrap_or(0) + 1 - first_slot;
+            let contiguous = span <= 2 * rows.len();
+            {
+                let (executor, stream) = self
+                    .executor
+                    .as_mut()
+                    .zip(self.stream.as_mut())
+                    .ok_or_else(|| internal("batch executor is already closed"))?;
+                if contiguous {
+                    self.parallel_span_logits.resize(span * row_bytes, 0);
+                    executor
+                        .download_greedy_rows_logits(
+                            first_slot,
+                            span,
+                            &mut self.parallel_span_logits,
+                            stream,
+                        )
+                        .map_err(|source| {
+                            internal(format!("logit rows download failed: {source}"))
+                        })?;
+                } else {
+                    for (&(slot_index, _), logits) in rows.iter().zip(&mut self.parallel_logits) {
+                        logits.resize(row_bytes, 0);
+                        executor
+                            .download_greedy_row_logits(slot_index, logits, stream)
+                            .map_err(|source| {
+                                internal(format!("logit row download failed: {source}"))
+                            })?;
+                    }
+                }
+            }
+            let threads = rows
+                .len()
+                .min(PARALLEL_SAMPLING_MAX_THREADS)
+                .min(std::thread::available_parallelism().map_or(1, std::num::NonZeroUsize::get));
+            while self.parallel_sampling.len() < threads {
+                let vocabulary_size = self.sampling.vocabulary_size();
+                self.parallel_sampling.push(ParallelSamplingScratch {
+                    sampling: SamplingWorkspace::new(vocabulary_size)
+                        .map_err(|_| internal("parallel sampling workspace allocation failed"))?,
+                    allowed_tokens: vec![false; self.allowed_tokens.len()],
+                });
+            }
+            let mut states: Vec<Option<&mut GenerationState>> = self
+                .requests
+                .iter_mut()
+                .map(|request| Some(&mut request.state))
+                .collect();
+            let mut jobs = Vec::with_capacity(rows.len());
+            for (position, &(slot_index, request_index)) in rows.iter().enumerate() {
+                let state = states[request_index]
+                    .take()
+                    .ok_or_else(|| internal("two output slots share one request"))?;
+                let logits = if contiguous {
+                    let start = (slot_index - first_slot) * row_bytes;
+                    &self.parallel_span_logits[start..start + row_bytes]
+                } else {
+                    self.parallel_logits[position].as_slice()
+                };
+                jobs.push((slot_index, state, logits));
+            }
+            let per_thread = jobs.len().div_ceil(threads);
+            let addressable_tokens = self.addressable_tokens;
+            let outcomes: Vec<Result<PresampledRows, String>> = std::thread::scope(|scope| {
+                let handles: Vec<_> = jobs
+                    .chunks_mut(per_thread)
+                    .zip(self.parallel_sampling.iter_mut())
+                    .map(|(chunk, scratch)| {
+                        scope.spawn(move || {
+                            let mut sampled = Vec::with_capacity(chunk.len());
+                            for (slot_index, state, logits) in chunk.iter_mut() {
+                                let (token_id, logprob) =
+                                    sample_plain_row(scratch, addressable_tokens, logits, state)?;
+                                sampled.push((*slot_index, token_id, logprob));
+                            }
+                            Ok(sampled)
+                        })
+                    })
+                    .collect();
+                handles
+                    .into_iter()
+                    .map(|handle| {
+                        handle
+                            .join()
+                            .unwrap_or_else(|_| Err("sampling thread panicked".to_owned()))
+                    })
+                    .collect()
+            });
+            for outcome in outcomes {
+                for (slot_index, token_id, logprob) in outcome.map_err(internal)? {
+                    *self
+                        .presampled
+                        .get_mut(slot_index)
+                        .ok_or_else(|| internal("output slot is outside the step"))? =
+                        Some((token_id, logprob));
+                }
+            }
+            Ok(())
+        }
+
         #[allow(
             clippy::too_many_lines,
             reason = "Keep selection, token constraints, and response provenance in one ordered iteration"
@@ -3432,6 +3798,7 @@ mod cuda_backend {
             self.samples.clear();
             self.pending_tokens.clear();
             let gpu_greedy = selection.selected_backend == C02SamplingBackend::GpuGreedy;
+            self.presample_plain_rows(plan, gpu_greedy)?;
             // `sampling_selection_for_plan` chooses one backend for the
             // entire batch. A request-induced CPU selection is attributable
             // to an individual request only when that request is the sole
@@ -3499,22 +3866,34 @@ mod cuda_backend {
                     let token_id = downloaded.greedy_token_for_slot(slot).map_err(|source| {
                         internal(format!("greedy token routing failed: {source}"))
                     })?;
-                    let admitted = match request.structured.as_mut() {
-                        None => true,
-                        Some(structured) => {
-                            let mut automaton = structured
-                                .automaton
-                                .lock()
-                                .map_err(|_| internal("grammar automaton lock poisoned"))?;
-                            request.state.masked_finish_token_ids().is_empty()
-                                && !self.model.spec().special_tokens().eos().contains(&token_id)
-                                && automaton.allows(
-                                    &mut structured.cursor,
-                                    &self.token_index,
-                                    token_id,
-                                )
-                        }
-                    };
+                    // A row that samples, has a penalty or masks its finish
+                    // tokens takes its logits row to the CPU sampler below.
+                    let params = request.state.request().sampling_params;
+                    let greedy_row = gpu_greedy_ineligibility(
+                        true,
+                        true,
+                        params.temperature,
+                        params.repetition_penalty,
+                        !request.state.masked_finish_token_ids().is_empty(),
+                    )
+                    .is_none();
+                    let admitted = greedy_row
+                        && match request.structured.as_mut() {
+                            None => true,
+                            Some(structured) => {
+                                let mut automaton = structured
+                                    .automaton
+                                    .lock()
+                                    .map_err(|_| internal("grammar automaton lock poisoned"))?;
+                                request.state.masked_finish_token_ids().is_empty()
+                                    && !self.model.spec().special_tokens().eos().contains(&token_id)
+                                    && automaton.allows(
+                                        &mut structured.cursor,
+                                        &self.token_index,
+                                        token_id,
+                                    )
+                            }
+                        };
                     admitted.then_some(token_id)
                 } else {
                     None
@@ -3568,6 +3947,11 @@ mod cuda_backend {
                         &self.top_logprobs,
                     )));
                     (token_id, Some(0.0))
+                } else if let Some(Some((token_id, token_logprob))) = usize::try_from(slot.get())
+                    .ok()
+                    .and_then(|index| self.presampled.get(index).copied())
+                {
+                    (token_id, token_logprob)
                 } else {
                     let logits = if gpu_greedy {
                         let (executor, stream) =
@@ -3795,6 +4179,14 @@ mod cuda_backend {
                         committed: false,
                     });
                 }
+                // An eager greedy step hands rows that need the CPU sampler
+                // their own logits (see `device_token` in the commit), so a
+                // sampled request no longer moves the whole step, and every
+                // greedy row in it, onto the CPU path. A graph-owned step
+                // cannot hand rows back and keeps the per-step rule.
+                if self.decode_graph.is_none() {
+                    continue;
+                }
                 let state = &request.state;
                 let params = state.request().sampling_params;
                 if let Some(reason) = gpu_greedy_ineligibility(
@@ -4018,6 +4410,12 @@ mod cuda_backend {
             if let Some(executor) = self.executor.take() {
                 if let Err(source) = executor.close() {
                     first_error.get_or_insert_with(|| format!("executor close failed: {source}"));
+                }
+            }
+            if let Some((buffer, _)) = self.gpu_sampling.take() {
+                if let Err(source) = buffer.close() {
+                    first_error
+                        .get_or_insert_with(|| format!("GPU sampling close failed: {source}"));
                 }
             }
             if let Some(buffer) = self.logprob_summary_device.take() {

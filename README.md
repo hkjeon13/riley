@@ -107,6 +107,14 @@ workflow used two tool calls and natural-length answers, with targets of
 | C16 workflow completion p95 | 20.35–20.79 s | 9.41–9.49 s |
 | C16 workflows meeting the latency and correctness targets | 0/32 on each GPU | 9/32 and 11/32 |
 
+**Caution (2026-12-07):** this comparison ran on GPUs 4 and 5 of the host,
+where vLLM has repeatedly run far below its normal speed for reasons not
+found ([serving validation](docs/serving-validation.md)). vLLM's 46–50 ms TPOT
+here is about four times its ~12 ms for 7B models on GPUs 6 and 7, so the
+vLLM column is not a fair baseline. Treat these rows as Riley's own numbers
+until the comparison is repeated on GPUs 6 and 7
+([plan](docs/latency-plan/phase-0-baseline.md)).
+
 All 176 natural-length workflows across the four runs passed the basic answer
 checks. A separate fixed-tile comparison with two overlapping streams found
 Riley/vLLM TPOT p50 ratios of 0.923–0.962 for Qwen2.5-3B-Instruct and

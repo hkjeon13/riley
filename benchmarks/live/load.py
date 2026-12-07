@@ -184,6 +184,13 @@ def summarize(rows, wall, config):
         for q, label in ((.5, "p50"), (.95, "p95"), (.99, "p99")):
             summary[f"{name}_{label}_ms"] = percentile(values, q)
     summary["itl_p99_ms"] = (percentile(gaps, .99) or 0) * 1000
+    # E2E split (docs/latency-plan phase 5.3): output length and the time after
+    # the first token, so a longer answer is not read as a slower engine.
+    tokens = [row["completion_tokens"] for row in good]
+    decode = [(row["e2e"] - row["ttft"]) * 1000 for row in good]
+    for q, label in ((.5, "p50"), (.95, "p95")):
+        summary[f"completion_tokens_{label}"] = percentile(tokens, q)
+        summary[f"decode_{label}_ms"] = percentile(decode, q)
     return summary
 
 
@@ -204,6 +211,8 @@ async def main():
     parser.add_argument("--records", help="write per-request timings, usage and text digests for measured requests")
     parser.add_argument("--transport-timing", action="store_true", default=argparse.SUPPRESS,
                         help="include client-observed HTTP and SSE timing in --records")
+    parser.add_argument("--request-seeds", action="store_true",
+                        help="give request i the sampling seed i, so sampled outputs are reproducible")
     parser.add_argument("--shared-prefix-words", type=int, default=0,
                         help="start every request with the same system document of N words")
     args = parser.parse_args()
@@ -222,7 +231,8 @@ async def main():
         "stream_options": {"include_usage": True},
         "messages": shared + [{"role": "user", "content": prompt(rng, rng.choice(lengths))}],
         **json.loads(args.extra),
-    } for _ in range(total)]
+        **({"seed": index} if args.request_seeds else {}),
+    } for index in range(total)]
     records = [{} for _ in range(total)]
     tasks = []
     start = time.perf_counter()

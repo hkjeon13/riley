@@ -26,7 +26,7 @@ to a private address or put a proxy in front.
 | `max_tokens` | integer | 16 | Bounded by `--max-output-tokens` and the context size |
 | `temperature` | number | 1.0 | 0 to 2. Use 0 for greedy decoding |
 | `top_p` | number | 1.0 | Greater than 0, at most 1 |
-| `seed` | integer | none | Makes sampling reproducible for that request |
+| `seed` | integer | none | Seeds the request's sampling stream, together with the server's request ID (see below) |
 | `stop` | string or array | none | Stop strings |
 | `stream` | boolean | false | Server-sent events when true |
 | `stream_options.include_usage` | boolean | false | Adds a final usage-only chunk; needs `stream` |
@@ -69,7 +69,12 @@ released at the next scheduler step.
 ### Sampling
 
 Sampling is request-local. Each request owns its random stream, so a request's
-output does not depend on which other requests share its batch. With
+output does not depend on which other requests share its batch. The stream is
+keyed by `seed` and by the server's request ID (`cmpl-N`, numbered in arrival
+order since the server started), so the same seed repeats an output only when
+the request also gets the same ID: on a freshly started server receiving the
+same requests in the same order. Concurrent clients whose arrival order varies
+get different streams for the same seed. With
 `--sampling-backend gpu-greedy`, requests with `temperature: 0` pick the token
 on the GPU; other requests in the same server fall back to the CPU sampler.
 

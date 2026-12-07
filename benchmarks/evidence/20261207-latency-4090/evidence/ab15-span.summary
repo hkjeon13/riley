@@ -1,0 +1,12 @@
+greedy-c8: 192 requests x 4 runs, outputs identical (vs cand10-r1)
+    cand10 output_tok_s=4202.75  ttft_p50_ms=4.51  ttft_p95_ms=5.14  tpot_p50_ms=1.85  itl_p99_ms=2.53  e2e_p50_ms=121.25
+    cand8  output_tok_s=4193.25  ttft_p50_ms=4.58  ttft_p95_ms=5.15  tpot_p50_ms=1.86  itl_p99_ms=2.53  e2e_p50_ms=121.54
+sampled-c1: 64 requests x 4 runs, outputs identical (vs cand10-r1)
+    cand10 output_tok_s=320.84  ttft_p50_ms=3.99  ttft_p95_ms=4.26  tpot_p50_ms=3.09  itl_p99_ms=3.64  e2e_p50_ms=198.43
+    cand8  output_tok_s=311.96  ttft_p50_ms=3.97  ttft_p95_ms=4.48  tpot_p50_ms=3.10  itl_p99_ms=3.73  e2e_p50_ms=199.47
+sampled-c32: 192 requests x 4 runs, outputs MISMATCH {'cand10-r2': 32, 'cand8-r1': 32, 'cand8-r2': 44} (vs cand10-r1)
+    cand10 output_tok_s=1622.67  ttft_p50_ms=34.99  ttft_p95_ms=49.14  tpot_p50_ms=19.77  itl_p99_ms=33.00  e2e_p50_ms=1276.95
+    cand8  output_tok_s=1553.02  ttft_p50_ms=36.62  ttft_p95_ms=56.62  tpot_p50_ms=20.11  itl_p99_ms=33.18  e2e_p50_ms=1304.98
+sampled-c8: 192 requests x 4 runs, outputs MISMATCH {'cand10-r2': 22, 'cand8-r1': 32, 'cand8-r2': 38} (vs cand10-r1)
+    cand10 output_tok_s=1054.91  ttft_p50_ms=12.77  ttft_p95_ms=20.40  tpot_p50_ms=7.55  itl_p99_ms=13.46  e2e_p50_ms=489.27
+    cand8  output_tok_s=1057.46  ttft_p50_ms=12.73  ttft_p95_ms=18.81  tpot_p50_ms=7.30  itl_p99_ms=14.09  e2e_p50_ms=474.96

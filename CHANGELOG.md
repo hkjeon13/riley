@@ -2,6 +2,36 @@
 
 All notable changes to Riley are documented in this file.
 
+## Unreleased
+
+Latency work against vLLM 0.27.1, planned and recorded in
+[docs/latency-plan](docs/latency-plan/README.md) and measured on an RTX 4090
+with Qwen2.5-0.5B ([evidence](benchmarks/evidence/20261207-latency-4090/README.md)).
+Unless noted, output bytes do not change.
+
+- Sampled requests (`temperature` > 0, the API default) no longer move their
+  whole step onto CPU sampling and eager execution: only the sampled rows take
+  their logits row, and the CPU sampler orders candidates by BF16 bucket and
+  samples rows in parallel. Sampled throughput at 8 clients rose from 95 to
+  1,039 tokens/s.
+- `RILEY_GPU_SAMPLING=1` (experimental, changes sampled outputs): sampling on
+  the GPU, 3,377 tokens/s at 8 clients.
+- Long-context servers (`native-bf16-varlen-v1` with `--max-sequence-tokens`
+  1,025–8,192) default to 1,024-row prompt steps while nothing decodes, 512
+  while requests decode, and shortest-remaining-prompt first
+  (`--prefill-order`); with the prefix cache, a prompt waits for the same block
+  another prompt is computing (`--prefix-cache-inflight`). New opt-in
+  `--admission-lookahead N`.
+- `native-bf16-prefix-32k-tile-v1`: the 32K configuration with fixed-tile
+  attention (different bytes from the page profile), 3–5 times sooner to the
+  first token at 7K–28K tokens. Fixed-tile attention accepts measured
+  geometries up to 131,072 tokens and steps of up to 2,048 rows.
+- The page attention producer strides over pages instead of launching one CTA
+  per possible page: 13 % more throughput for short requests on a 32K server.
+- The aging override no longer leaves a step with a single decode row.
+- `docs/api.md`: `seed` reproduces a sampled output only for the same server
+  request ID (arrival order).
+
 ## 0.1.0 — 2026-11-12
 
 The first release. It covers the serving work since `0.1.0-rc2`, measured in

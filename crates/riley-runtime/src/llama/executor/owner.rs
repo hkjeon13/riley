@@ -35,6 +35,9 @@ use crate::paged_kv::{KV_BLOCK_SIZE, KvLayout};
 const F32_BYTES: u64 = 4;
 pub(in crate::llama) const SUPPORTED_HEAD_DIMENSION: usize = 64;
 const NATIVE_D128_TWO_STAGE_MAX_DENSE_ROWS: usize = 1024;
+/// Dense rows of a step whose attention is fixed-tile (`FlashInfer`): its
+/// planner plans up to 2,048 rows and the partial states are sized to it.
+const NATIVE_FIXED_TILE_MAX_DENSE_ROWS: usize = 2048;
 // The partial-state workspace grows with dense rows times pages per row; the
 // qualified envelope is 256 rows at 32768 tokens, so more rows are taken only
 // with proportionally shorter sequences.
@@ -1208,6 +1211,10 @@ fn serving_sequence_tokens(
 #[allow(clippy::large_types_passed_by_value)]
 // Native rows and fixed geometry are bounded during cold preparation; preserve their bytes.
 #[allow(clippy::cast_possible_truncation)]
+#[allow(
+    clippy::too_many_lines,
+    reason = "Each attention backend's geometry rules are checked in one ordered pass"
+)]
 fn validate_batch_attention_geometry(
     config: PreparedLlamaBatchExecutorConfig,
     query_heads: usize,
@@ -1293,10 +1300,22 @@ fn validate_batch_attention_geometry(
             reason: "head_dimension=64 requires the tensor-core producer and the global-max merge",
         });
     }
-    if bounds.max_input_tokens() > NATIVE_D128_TWO_STAGE_MAX_DENSE_ROWS {
+    let fixed_tile = fixed_tile_workspace(
+        bounds.max_input_tokens(),
+        maximum_sequence_tokens,
+        query_heads,
+        key_value_heads,
+        head_dimension,
+    );
+    let maximum_rows = if fixed_tile {
+        NATIVE_FIXED_TILE_MAX_DENSE_ROWS
+    } else {
+        NATIVE_D128_TWO_STAGE_MAX_DENSE_ROWS
+    };
+    if bounds.max_input_tokens() > maximum_rows {
         return Err(LlamaBatchExecutorError::InvalidConfiguration {
             field: "max_input_tokens",
-            reason: "native D128 two-stage requires a batch token budget at most 1024",
+            reason: "native D128 two-stage requires a batch token budget at most 1024 (2048 with fixed-tile attention)",
         });
     }
     if maximum_sequence_tokens > NATIVE_D128_TWO_STAGE_MAX_SEQUENCE_TOKENS {
@@ -1305,10 +1324,11 @@ fn validate_batch_attention_geometry(
             reason: "native D128 two-stage workspace is qualified through 32768 tokens",
         });
     }
-    if bounds
-        .max_input_tokens()
-        .checked_mul(maximum_sequence_tokens)
-        .is_none_or(|row_tokens| row_tokens > NATIVE_D128_TWO_STAGE_MAX_ROW_TOKENS)
+    if !fixed_tile
+        && bounds
+            .max_input_tokens()
+            .checked_mul(maximum_sequence_tokens)
+            .is_none_or(|row_tokens| row_tokens > NATIVE_D128_TWO_STAGE_MAX_ROW_TOKENS)
     {
         return Err(LlamaBatchExecutorError::InvalidConfiguration {
             field: "max_input_tokens",
@@ -1316,6 +1336,31 @@ fn validate_batch_attention_geometry(
         });
     }
     Ok(())
+}
+
+/// Whether attention runs fixed-tile (`FlashInfer`), whose partial states are
+/// sized to its planner rather than to [rows, pages, heads, D+2], so it takes
+/// wider steps.
+fn fixed_tile_workspace(
+    rows: usize,
+    maximum_sequence_tokens: usize,
+    query_heads: usize,
+    key_value_heads: usize,
+    head_dimension: usize,
+) -> bool {
+    let narrow = |value: usize| u64::try_from(value).ok();
+    narrow(rows)
+        .zip(narrow(maximum_sequence_tokens.div_ceil(KV_BLOCK_SIZE)))
+        .and_then(|(rows, pages)| {
+            riley_cuda::native_flashinfer_partial_state_bytes(
+                rows,
+                pages,
+                narrow(query_heads)?,
+                narrow(key_value_heads)?,
+                narrow(head_dimension)?,
+            )
+        })
+        .is_some()
 }
 
 fn native_d128_partial_state_capacity(

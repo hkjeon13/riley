@@ -28,7 +28,13 @@ constexpr uint32_t kPage = 16;
 // 64-row tiles, and the warp layout (4 query warps, 1 KV warp) and KV tile
 // follow from it, so every row's KV fold has the same structure in every
 // batch.
-constexpr uint32_t kCtaTileQ = 64;
+// RILEY_FI_CTA_TILE_Q=128 builds an experimental variant (docs/latency-plan
+// phase 3.2) whose KV tile is pinned to the 64-row tile's choice.
+#ifndef RILEY_FI_CTA_TILE_Q
+#define RILEY_FI_CTA_TILE_Q 64
+#endif
+constexpr uint32_t kCtaTileQ = RILEY_FI_CTA_TILE_Q;
+static_assert(kCtaTileQ == 64 || kCtaTileQ == 128, "query tile is 64 or 128 rows");
 constexpr uint32_t kPlannerThreads = 1024;
 
 // FlashInfer's paged-prefill parameters for BF16, no position encoding, as
@@ -479,6 +485,235 @@ __global__ __launch_bounds__(kPlannerThreads) void plan_kernel(
   (void)row_request;
 }
 
+// Rows one planner CTA can plan when each thread takes two of them.
+constexpr uint32_t kWidePlannerRows = 2 * kPlannerThreads;
+static_assert(kWidePlannerRows == kMaxPlannedRows, "header bound");
+
+// plan_kernel for up to kWidePlannerRows rows: thread t plays the planner
+// threads 2t and 2t + 1 ("virtual threads") and every block-wide exclusive sum
+// runs over the virtual threads in order, so it writes the lists that one CTA
+// of kWidePlannerRows threads running plan_kernel would. Steps of up to
+// kPlannerThreads rows keep plan_kernel itself.
+__global__ __launch_bounds__(kPlannerThreads) void plan_kernel_wide(
+    RowBatch batch, uint64_t output_rows, uint64_t page_capacity,
+    uint32_t group_heads, uint32_t row_width, uint32_t work_capacity,
+    uint32_t prompt_chunk, uint32_t generated_chunk, IdType* q_indptr, IdType* kv_indptr, IdType* last_page_len,
+    IdType* o_indptr, IdType* kv_indices, IdType* request_indices,
+    IdType* qo_tile_indices, IdType* kv_tile_indices, IdType* kv_chunk_size,
+    uint32_t* total_rows, uint32_t* work_count, bool* block_valid, IdType* merge_indptr,
+    __nv_bfloat16* partial_output, __nv_bfloat16* output) {
+  constexpr uint32_t kPer = kWidePlannerRows / kPlannerThreads;
+  __shared__ uint32_t scratch[32];
+  __shared__ uint8_t request_valid[kWidePlannerRows];
+  __shared__ uint32_t any_invalid;
+  // Exclusive sums of the virtual threads' values in virtual order.
+  const auto virtual_exclusive_sum = [&](const uint32_t (&values)[kPer], uint32_t (&before)[kPer],
+                                         uint32_t* total) {
+    uint32_t own = 0;
+    for (uint32_t k = 0; k < kPer; ++k) own += values[k];
+    uint32_t running = block_exclusive_sum(own, scratch, total);
+    for (uint32_t k = 0; k < kPer; ++k) {
+      before[k] = running;
+      running += values[k];
+    }
+  };
+  uint64_t active = batch.dynamic_counts != nullptr
+                        ? static_cast<uint64_t>(batch.dynamic_counts[0])
+                        : batch.active_row_count;
+  if (active > output_rows) {
+    active = output_rows;
+  }
+  if (threadIdx.x == 0) {
+    any_invalid = 0;
+  }
+  uint32_t starts[kPer];
+  for (uint32_t k = 0; k < kPer; ++k) {
+    const uint32_t thread = threadIdx.x * kPer + k;
+    const bool live = thread < active;
+    const uint32_t slot = live ? batch.row_sequence_slots[thread] : 0U;
+    const uint32_t position = live ? batch.row_positions[thread] : 0U;
+    starts[k] = live && (thread == 0 || batch.row_sequence_slots[thread - 1] != slot ||
+                         batch.row_positions[thread - 1] + 1 != position)
+                    ? 1U
+                    : 0U;
+  }
+  uint32_t requests = 0;
+  uint32_t request_before[kPer];
+  virtual_exclusive_sum(starts, request_before, &requests);
+  for (uint32_t k = 0; k < kPer; ++k) {
+    if (starts[k] != 0) {
+      q_indptr[request_before[k]] = static_cast<IdType>(threadIdx.x * kPer + k);
+    }
+  }
+  if (threadIdx.x == 0) {
+    q_indptr[requests] = static_cast<IdType>(active);
+  }
+  __syncthreads();
+
+  const bool split = prompt_chunk != 0 || generated_chunk != 0;
+  bool owner[kPer];
+  uint32_t pages[kPer], tiles[kPer], chunks[kPer], chunk[kPer], kv_length[kPer];
+  uint32_t first_row[kPer], end_row[kPer];
+  uint64_t block_begin[kPer];
+  bool valid[kPer];
+  for (uint32_t k = 0; k < kPer; ++k) {
+    const uint32_t thread = threadIdx.x * kPer + k;
+    owner[k] = thread < requests;
+    pages[k] = 0;
+    tiles[k] = 0;
+    chunks[k] = 1;
+    chunk[k] = 0;
+    kv_length[k] = 0;
+    first_row[k] = 0;
+    end_row[k] = 0;
+    block_begin[k] = 0;
+    valid[k] = false;
+    if (!owner[k]) {
+      continue;
+    }
+    first_row[k] = static_cast<uint32_t>(q_indptr[thread]);
+    end_row[k] = static_cast<uint32_t>(q_indptr[thread + 1]);
+    kv_length[k] = batch.row_positions[end_row[k] - 1] + 1;
+    chunk[k] = batch.row_kinds != nullptr && batch.row_kinds[end_row[k] - 1] == 1U
+                   ? prompt_chunk
+                   : generated_chunk;
+    pages[k] = (kv_length[k] + kPage - 1) / kPage;
+    tiles[k] = ((end_row[k] - first_row[k]) * group_heads + kCtaTileQ - 1) / kCtaTileQ;
+    const uint64_t sequence = batch.row_sequence_slots[first_row[k]];
+    valid[k] = sequence < batch.sequence_count && pages[k] <= page_capacity;
+    if (valid[k]) {
+      block_begin[k] = batch.sequence_block_offsets[sequence];
+      const uint64_t block_end = batch.sequence_block_offsets[sequence + 1];
+      valid[k] = block_begin[k] <= block_end && block_end <= batch.block_count &&
+                 pages[k] <= block_end - block_begin[k];
+    }
+    for (uint32_t page = 0; valid[k] && page < pages[k]; ++page) {
+      const uint64_t index = block_begin[k] + page;
+      const uint32_t required =
+          kv_length[k] - page * kPage < kPage ? kv_length[k] - page * kPage : kPage;
+      const uint32_t physical = batch.block_ids[index];
+      const uint32_t tokens = batch.valid_tokens[index];
+      valid[k] = physical < batch.physical_block_count && tokens >= required &&
+                 tokens != 0 && tokens <= kPage;
+    }
+    if (valid[k] && chunk[k] != 0) {
+      chunks[k] = (kv_length[k] + chunk[k] - 1) / chunk[k];
+    }
+    request_valid[thread] = valid[k] ? 1 : 0;
+    if (!valid[k]) {
+      atomicOr(&any_invalid, 1U);
+    }
+  }
+  uint32_t values[kPer];
+  uint32_t total_pages = 0;
+  uint32_t page_before[kPer];
+  for (uint32_t k = 0; k < kPer; ++k) values[k] = valid[k] ? pages[k] : 0U;
+  virtual_exclusive_sum(values, page_before, &total_pages);
+  uint32_t total_tiles = 0;
+  uint32_t tile_before[kPer];
+  for (uint32_t k = 0; k < kPer; ++k) values[k] = valid[k] ? tiles[k] * chunks[k] : 0U;
+  virtual_exclusive_sum(values, tile_before, &total_tiles);
+  uint32_t total_partial = 0;
+  uint32_t partial_before[kPer];
+  for (uint32_t k = 0; k < kPer; ++k) {
+    values[k] = owner[k] && split ? (end_row[k] - first_row[k]) * chunks[k] : 0U;
+  }
+  virtual_exclusive_sum(values, partial_before, &total_partial);
+  for (uint32_t k = 0; k < kPer; ++k) {
+    if (!owner[k]) {
+      continue;
+    }
+    const uint32_t thread = threadIdx.x * kPer + k;
+    kv_indptr[thread] = static_cast<IdType>(page_before[k]);
+    o_indptr[thread] = split ? static_cast<IdType>(partial_before[k]) : q_indptr[thread];
+    kv_chunk_size[thread] = chunk[k] != 0 ? static_cast<IdType>(chunk[k]) : 1 << 30;
+    if (split) {
+      for (uint32_t row = first_row[k]; row < end_row[k]; ++row) {
+        merge_indptr[row] =
+            static_cast<IdType>(partial_before[k] + (row - first_row[k]) * chunks[k]);
+      }
+    }
+    last_page_len[thread] =
+        valid[k] ? static_cast<IdType>(kv_length[k] - (pages[k] - 1) * kPage) : 1;
+    if (valid[k]) {
+      for (uint32_t page = 0; page < pages[k]; ++page) {
+        kv_indices[page_before[k] + page] =
+            static_cast<IdType>(batch.block_ids[block_begin[k] + page]);
+      }
+      for (uint32_t tile = 0; tile < tiles[k]; ++tile) {
+        for (uint32_t part = 0; part < chunks[k]; ++part) {
+          const uint32_t item = tile_before[k] + tile * chunks[k] + part;
+          request_indices[item] = static_cast<IdType>(thread);
+          qo_tile_indices[item] = static_cast<IdType>(tile);
+          kv_tile_indices[item] = static_cast<IdType>(part);
+          block_valid[item] = true;
+        }
+      }
+    }
+  }
+  for (uint64_t entry = requests + threadIdx.x; entry <= output_rows;
+       entry += blockDim.x) {
+    q_indptr[entry] = static_cast<IdType>(active);
+    kv_indptr[entry] = static_cast<IdType>(total_pages);
+    o_indptr[entry] =
+        static_cast<IdType>(split ? total_partial : static_cast<uint32_t>(active));
+    if (entry < output_rows) {
+      last_page_len[entry] = 0;
+    }
+  }
+  if (split) {
+    for (uint64_t entry = active + threadIdx.x; entry <= output_rows; entry += blockDim.x) {
+      merge_indptr[entry] = static_cast<IdType>(total_partial);
+    }
+  }
+  if (threadIdx.x == 0) {
+    total_rows[0] = static_cast<uint32_t>(active);
+    work_count[0] = total_tiles;
+  }
+  for (uint32_t item = total_tiles + threadIdx.x; item < work_capacity;
+       item += blockDim.x) {
+    request_indices[item] = 0;
+    qo_tile_indices[item] = 0;
+    kv_tile_indices[item] = 0;
+    block_valid[item] = false;
+  }
+  __syncthreads();
+
+  const uint64_t pad_vectors = (output_rows - active) * row_width / 8;
+  uint4* const pad = reinterpret_cast<uint4*>(output + active * row_width);
+  for (uint64_t index = threadIdx.x; index < pad_vectors; index += blockDim.x) {
+    pad[index] = make_uint4(0U, 0U, 0U, 0U);
+  }
+  if (any_invalid != 0) {
+    const __nv_bfloat16 nan = __float2bfloat16_rn(CUDART_NAN_F);
+    for (uint64_t index = threadIdx.x; index < active * row_width; index += blockDim.x) {
+      const uint64_t row = index / row_width;
+      uint32_t low = 0;
+      uint32_t high = requests;
+      while (high - low > 1) {
+        const uint32_t middle = (low + high) / 2;
+        if (static_cast<uint64_t>(q_indptr[middle]) <= row) {
+          low = middle;
+        } else {
+          high = middle;
+        }
+      }
+      if (request_valid[low] == 0) {
+        const uint32_t chunk_of_row = batch.row_kinds != nullptr &&
+                                              batch.row_kinds[q_indptr[low + 1] - 1] == 1U
+                                          ? prompt_chunk
+                                          : generated_chunk;
+        if (chunk_of_row != 0) {
+          partial_output[static_cast<uint64_t>(merge_indptr[row]) * row_width +
+                         index % row_width] = nan;
+        } else {
+          output[index] = nan;
+        }
+      }
+    }
+  }
+}
+
 // FlashInfer's paged-prefill work items with `gridDim.x` CTAs striding over
 // the planned count. Each item runs FlashInfer's device function with the
 // same arguments as its own CTA would, so the bytes do not depend on the
@@ -592,11 +827,31 @@ cudaError_t launch_strided(PagedParams params, DTypeO* tmp_v, float* tmp_s,
   if (status != cudaSuccess) {
     return status;
   }
-  const int ctas_per_sm =
+  // The KV tile the 64-row query tile takes; a 128-row tile keeps it, so each
+  // row folds its KV in the same steps.
+  constexpr uint32_t kFixedSmem64 = 64 * kHead * sizeof(DTypeQ);
+  const int ctas_per_sm64 =
+      smem_per_sm >= static_cast<int>(2 * (kFixedSmem64 + kSmemPerMmaKv)) ? 2 : 1;
+  const int smem_per_cta64 = min(smem_per_sm / ctas_per_sm64, smem_per_block);
+  const int mma_kv64 = min((smem_per_cta64 - static_cast<int>(kFixedSmem64)) /
+                               static_cast<int>(kSmemPerMmaKv),
+                           8);
+  int ctas_per_sm =
       smem_per_sm >= static_cast<int>(2 * (kFixedSmem + kSmemPerMmaKv)) ? 2 : 1;
-  const int smem_per_cta = min(smem_per_sm / ctas_per_sm, smem_per_block);
-  const int mma_kv_smem = (smem_per_cta - static_cast<int>(kFixedSmem)) /
-                          static_cast<int>(kSmemPerMmaKv);
+  int mma_kv_smem = (min(smem_per_sm / ctas_per_sm, smem_per_block) -
+                     static_cast<int>(kFixedSmem)) /
+                    static_cast<int>(kSmemPerMmaKv);
+  if (kCtaTileQ != 64) {
+    ctas_per_sm = smem_per_sm >= 2 * (static_cast<int>(kFixedSmem) +
+                                      mma_kv64 * static_cast<int>(kSmemPerMmaKv))
+                      ? 2
+                      : 1;
+    if (static_cast<int>(kFixedSmem) + mma_kv64 * static_cast<int>(kSmemPerMmaKv) >
+        smem_per_block) {
+      return cudaErrorNotSupported;
+    }
+    mma_kv_smem = mma_kv64;
+  }
   if (mma_kv_smem < 1) {
     return cudaErrorNotSupported;
   }
@@ -604,7 +859,7 @@ cudaError_t launch_strided(PagedParams params, DTypeO* tmp_v, float* tmp_s,
   const uint32_t resident = static_cast<uint32_t>(sms * ctas_per_sm);
   const dim3 blocks(work_capacity < resident ? work_capacity : resident, 1, num_kv_heads);
   const dim3 threads(32, kWarpsQ, kWarpsKv);
-  DISPATCH_NUM_MMA_KV(min(static_cast<uint32_t>(mma_kv_smem), 8U / kNumMmaQ), kNumMmaKv, {
+  DISPATCH_NUM_MMA_KV(min(static_cast<uint32_t>(mma_kv_smem), kCtaTileQ == 64 ? 8U / kNumMmaQ : 8U), kNumMmaKv, {
     using KTraits = flashinfer::KernelTraits<
         flashinfer::MaskMode::kCausal, kCtaTileQ, kNumMmaQ, kNumMmaKv, kHead / 16,
         kHead / 16, kWarpsQ, kWarpsKv, flashinfer::PosEncodingMode::kNone, DTypeQ,
@@ -670,7 +925,7 @@ cudaError_t run_paged_attention(const __nv_bfloat16* query,
                                 float scale, void* workspace,
                                 uint64_t workspace_size, bool plan,
                                 cudaStream_t stream) {
-  if (output_rows == 0 || output_rows > kPlannerThreads || key_value_heads == 0 ||
+  if (output_rows == 0 || output_rows > kWidePlannerRows || key_value_heads == 0 ||
       query_heads % key_value_heads != 0) {
     return cudaErrorInvalidValue;
   }
@@ -689,7 +944,9 @@ cudaError_t run_paged_attention(const __nv_bfloat16* query,
       max_work_items(output_rows, page_capacity, group_heads, chunk));
   const uint32_t row_width = query_heads * kHead;
   if (plan) {
-  plan_kernel<<<1, kPlannerThreads, 0, stream>>>(
+  // Steps of up to kPlannerThreads rows keep the one-row-per-thread planner.
+  auto* const planner = output_rows > kPlannerThreads ? plan_kernel_wide : plan_kernel;
+  planner<<<1, kPlannerThreads, 0, stream>>>(
       batch, output_rows, page_capacity, group_heads, row_width, work, prompt_chunk,
       generated_chunk,
       ids(layout.q_indptr), ids(layout.kv_indptr), ids(layout.last_page_len),

@@ -1,0 +1,5 @@
+test flashinfer_rows_are_batch_invariant_and_close_to_the_page_path ... FAILED
+test wide_steps_keep_every_rows_bytes ... ok
+thread 'flashinfer_rows_are_batch_invariant_and_close_to_the_page_path' panicked at crates/riley-cuda/tests/flashinfer_attention_gpu.rs:761:5:
+assertion `left == right` failed: the strided grid must match one CTA per item
+test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.04s

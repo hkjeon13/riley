@@ -1,0 +1,19 @@
+story: TVD=0.003 distinct a=95 b=95  top: 785:178/178, 641:106/106, 1:64/64, 32:41/41, 2121:27/27, 40:14/14
+   a: ['My first word', '"Rum', 'Okay, I']
+   b: ['My first word', '"Rum', 'Okay, I']
+story-p09: TVD=0.000 distinct a=4 b=4  top: 785:317/317, 641:149/149, 1:92/92, 32:42/42
+   a: ['In a world', 'The fox ran', 'The fox ran']
+   b: ['In a world', 'The fox ran', 'The fox ran']
+color: TVD=0.065 distinct a=127 b=130  top: 785:72/72, 40:68/68, 32:45/45, 3966:35/35, 9707:34/34, 39814:31/31
+   a: ['Color: Pink', 'The color of', 'Black.']
+   b: ['Color: Pink', 'The color of', 'Black.']
+--- cpu vs cpu2 (seed-identical, should be TVD 0)
+story: TVD=0.000 distinct a=95 b=95  top: 785:178/178, 641:106/106, 1:64/64, 32:41/41, 2121:27/27, 40:14/14
+   a: ['My first word', '"Rum', 'Okay, I']
+   b: ['My first word', '"Rum', 'Okay, I']
+story-p09: TVD=0.000 distinct a=4 b=4  top: 785:317/317, 641:149/149, 1:92/92, 32:42/42
+   a: ['In a world', 'The fox ran', 'The fox ran']
+   b: ['In a world', 'The fox ran', 'The fox ran']
+color: TVD=0.000 distinct a=127 b=127  top: 785:72/72, 40:68/68, 32:45/45, 3966:35/35, 9707:34/34, 39814:31/31
+   a: ['Color: Pink', 'The color of', 'Black.']
+   b: ['Color: Pink', 'The color of', 'Black.']

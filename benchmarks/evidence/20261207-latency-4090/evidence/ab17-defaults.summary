@@ -1,0 +1,9 @@
+closed-c8: 192 requests x 4 runs, outputs identical (vs default-r1)
+    default output_tok_s=4076.06  ttft_p50_ms=6.07  ttft_p95_ms=6.44  tpot_p50_ms=1.89  itl_p99_ms=2.31  e2e_p50_ms=125.17
+    explicit output_tok_s=4086.70  ttft_p50_ms=5.68  ttft_p95_ms=6.34  tpot_p50_ms=1.89  itl_p99_ms=2.16  e2e_p50_ms=124.61
+rag-c1: 16 requests x 4 runs, outputs identical (vs default-r1)
+    default output_tok_s=463.75  ttft_p50_ms=31.78  ttft_p95_ms=32.26  tpot_p50_ms=1.91  itl_p99_ms=2.01  e2e_p50_ms=259.48
+    explicit output_tok_s=455.42  ttft_p50_ms=31.83  ttft_p95_ms=32.08  tpot_p50_ms=1.91  itl_p99_ms=2.03  e2e_p50_ms=259.28
+rag-c8: 64 requests x 4 runs, outputs identical (vs default-r1)
+    default output_tok_s=1932.14  ttft_p50_ms=38.47  ttft_p95_ms=96.15  tpot_p50_ms=3.45  itl_p99_ms=5.67  e2e_p50_ms=416.72
+    explicit output_tok_s=1936.18  ttft_p50_ms=38.58  ttft_p95_ms=96.05  tpot_p50_ms=3.46  itl_p99_ms=5.65  e2e_p50_ms=416.32

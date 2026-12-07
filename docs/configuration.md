@@ -85,7 +85,27 @@ RAG-sized prompts, a burst to 1,024 rows works better: `--batch-token-budget
 on 2,000–7,000-token prompts. Requests decoding next to such a prompt pay for
 it: TPOT at 8 clients rose from 16.6 to 19.6 ms
 ([serving validation](serving-validation.md#prompt-steps-of-1024-rows)).
-`fixed-tile-unsplit-v1` accepts budgets up to 1,024.
+`fixed-tile-unsplit-v1` accepts budgets up to 2,048 (on a context of at most
+8,192 tokens).
+
+Since 2026-12-07, a server with `--inference-profile native-bf16-varlen-v1`
+and an explicit `--max-sequence-tokens` above 1,024 and at most 8,192 takes
+these step options unless any step option is given: `--batch-token-budget
+1024 --prefill-chunk-tokens 1024`, buckets ending in `...,256,512,1024`,
+`--prefill-burst-steady-budget 512 --prefill-burst-max-decode-rows 0
+--prefill-burst-min-prompt-tokens 512`, and `--prefill-order
+shortest-first-v1`. Steps grow to 1,024 rows only while nothing decodes and to
+512 while requests decode, and prompts with fewer remaining tokens go first.
+On an RTX 4090 with Qwen2.5-0.5B this reached the first token sooner than vLLM
+0.27.1 on every long-prompt cell measured (rag-c8 TTFT p50 39 against 58 ms)
+with the same time per token; outputs do not change
+([plan](latency-plan/phase-1-scheduler.md)). Give any step option to keep
+the previous behaviour.
+
+`--prefill-order arrival|shortest-first-v1` chooses the prompt order directly,
+and `--admission-lookahead N` lets up to N waiting requests that fit start
+behind a request that waits for KV room (off by default: it lowers the median
+first token under KV pressure but raised the 95th percentile in one cell).
 
 `--prefill-plateau-rows` exists because step cost is not smooth in the row
 count: with Qwen2.5-3B on an RTX 4090 a step costs about 1 ms more from row 129
@@ -134,6 +154,15 @@ physical KV blocks and up to 2,048 retained prefix blocks. The prefill and
 batch budgets are both 256 rows. Explicit CLI options override these values.
 Concurrent requests share the physical pool. The measured continuation cases
 used one active request at a time. [Agent continuation measurements](agentic-serving/02-prefill-and-reuse.md)
+
+`--inference-profile native-bf16-prefix-32k-tile-v1` is the same configuration
+with fixed-tile attention instead of page attention. It changes output bytes
+relative to the page profile (both stay independent of batching). On an RTX
+4090 with Qwen2.5-0.5B it reached the first token 3–5 times sooner at 7K–28K
+prompt tokens (28K: 2.71 to 0.55 s). Fixed-tile attention accepts these
+geometries: up to 8,192 context tokens with steps of up to 1,024 rows and 32
+sequences, up to 32,768 with steps of 256 and 8 sequences, or up to 131,072
+with steps of 32 and 2 sequences ([plan](latency-plan/phase-5-long-context-agent.md)).
 
 The `native-bf16-varlen-v1` profile selects fixed-tile attention for supported
 64- and 128-dimensional heads. Explicit options take precedence over the
@@ -187,7 +216,11 @@ the totals. The shutdown report includes the final counters.
 start with the same tokens. It needs `--decode-attention-producer tensor-core-v1`,
 which both `--inference-profile` values set. N blocks are added to the default
 `--kv-blocks`; with an explicit `--kv-blocks` the cache shares that pool. It is
-off by default. See [prefix-cache.md](prefix-cache.md).
+off by default. See [prefix-cache.md](prefix-cache.md). With the cache on, a prompt whose
+next block another prompt is computing waits for it and reuses it
+(`--prefix-cache-inflight wait-v1`, the default with the cache; `compute`
+computes a private copy). Prompts sharing a cold 2,000-word prefix reached the
+first token 34 % sooner at the 95th percentile.
 
 ## Recommended configuration for Qwen2.5-3B
 

@@ -1,0 +1,620 @@
+{
+  "schema_version": "riley.serving-comparison-run.v1",
+  "status": "passed",
+  "scope": "head-to-head",
+  "order": "rvvr",
+  "scenarios": [
+    "sampled-c1",
+    "sampled-c8",
+    "sampled-c32",
+    "closed-c8"
+  ],
+  "devices": "0",
+  "cells": [
+    {
+      "tag": "r1",
+      "scenario": "sampled-c1",
+      "status": "passed",
+      "result": "r1-sampled-c1.json",
+      "sha256": "6bdff6c6add5f298db116b5e373468aca63fc62c0f36275f40795a53078da009"
+    },
+    {
+      "tag": "r1",
+      "scenario": "sampled-c8",
+      "status": "passed",
+      "result": "r1-sampled-c8.json",
+      "sha256": "8078dd9729dc93b3a96bff2d50608099bea1004b0d39c4de9fff3479e481a407"
+    },
+    {
+      "tag": "r1",
+      "scenario": "sampled-c32",
+      "status": "passed",
+      "result": "r1-sampled-c32.json",
+      "sha256": "cd2674b5f6be581a6f7b8c97b4db69efee321c4a32230780cac71e1986defde4"
+    },
+    {
+      "tag": "r1",
+      "scenario": "closed-c8",
+      "status": "passed",
+      "result": "r1-closed-c8.json",
+      "sha256": "64e5070e02c95c41ec1021725369b4d7016e4d446dc2c04b5b2bfb80da9e03b2"
+    },
+    {
+      "tag": "v1",
+      "scenario": "sampled-c1",
+      "status": "passed",
+      "result": "v1-sampled-c1.json",
+      "sha256": "547a1a92b5ce4c9163d8bb57c9baeb6a4d4ed8f3bf6f913fb12a67816b205c1b"
+    },
+    {
+      "tag": "v1",
+      "scenario": "sampled-c8",
+      "status": "passed",
+      "result": "v1-sampled-c8.json",
+      "sha256": "8c94f5e706b453f11faf53013658e6935139e9baea1d5df0f43866979dc679bf"
+    },
+    {
+      "tag": "v1",
+      "scenario": "sampled-c32",
+      "status": "passed",
+      "result": "v1-sampled-c32.json",
+      "sha256": "6c1b80b88a5aa17a127d3ad479f615e527b05f61a5d3ae5cf201d3c2ec737605"
+    },
+    {
+      "tag": "v1",
+      "scenario": "closed-c8",
+      "status": "passed",
+      "result": "v1-closed-c8.json",
+      "sha256": "1cfc6a617165d7e679f448106b719cad62d7243d26dd354da362504aa2494e38"
+    },
+    {
+      "tag": "v2",
+      "scenario": "sampled-c1",
+      "status": "passed",
+      "result": "v2-sampled-c1.json",
+      "sha256": "fa46853bf71a289a4518941987dd289db8af8fd76bd2aba029c038a510be1dd3"
+    },
+    {
+      "tag": "v2",
+      "scenario": "sampled-c8",
+      "status": "passed",
+      "result": "v2-sampled-c8.json",
+      "sha256": "19cdb641b4f2d64aea526158f1839aead1ff3cffa38fbd79bc6d3033ea06b6f2"
+    },
+    {
+      "tag": "v2",
+      "scenario": "sampled-c32",
+      "status": "passed",
+      "result": "v2-sampled-c32.json",
+      "sha256": "75721915b98a52aeb0aaf9f7a85e580da5fedb4b36f5e0f312fe75d4c9753809"
+    },
+    {
+      "tag": "v2",
+      "scenario": "closed-c8",
+      "status": "passed",
+      "result": "v2-closed-c8.json",
+      "sha256": "6fd0ae613d8eae90dcf671c7d73117d5707a0829f2f7d6dbcf05077406474739"
+    },
+    {
+      "tag": "r2",
+      "scenario": "sampled-c1",
+      "status": "passed",
+      "result": "r2-sampled-c1.json",
+      "sha256": "329a7b4bcf89a659a3d67a3b660ff7eda890c01457620abca9c3819f60ba60b7"
+    },
+    {
+      "tag": "r2",
+      "scenario": "sampled-c8",
+      "status": "passed",
+      "result": "r2-sampled-c8.json",
+      "sha256": "0455be925b1d1cbf2689cfdcb0bbbdff0bb5ae4a725c467aa94d3b9f2ccfd5d3"
+    },
+    {
+      "tag": "r2",
+      "scenario": "sampled-c32",
+      "status": "passed",
+      "result": "r2-sampled-c32.json",
+      "sha256": "7904fa95834a1fa2222e5498549560c22d1569df9ecd666f4c57240366b28223"
+    },
+    {
+      "tag": "r2",
+      "scenario": "closed-c8",
+      "status": "passed",
+      "result": "r2-closed-c8.json",
+      "sha256": "886f6872aa04eeb347f0127cfd822c612929c7d812150404c2c6ac3831eeabb9"
+    }
+  ],
+  "commands": [
+    {
+      "kind": "server",
+      "tag": "r1",
+      "config": "short",
+      "argv": [
+        "/data/psyche/riley-latency-20261207/bin/riley-cand4gs",
+        "serve",
+        "--model",
+        "/data/psyche/riley-models/Qwen2.5-0.5B-Instruct-7ae557604adf67be50417f59c2c2f167def9a775",
+        "--model-id",
+        "m",
+        "--bind",
+        "127.0.0.1:18300",
+        "--max-active-sequences",
+        "32",
+        "--max-weight-bytes",
+        "68719476736",
+        "--inference-profile",
+        "native-bf16-varlen-v1",
+        "--max-output-tokens",
+        "128"
+      ]
+    },
+    {
+      "kind": "load",
+      "tag": "r1",
+      "scenario": "sampled-c1",
+      "argv": [
+        "/usr/bin/python3",
+        "/data/psyche/riley-latency-20261207/load.py",
+        "127.0.0.1:18300",
+        "m",
+        "--prompt-words",
+        "30",
+        "--max-tokens",
+        "64",
+        "--concurrency",
+        "1",
+        "--requests",
+        "64",
+        "--warmup",
+        "8",
+        "--request-seeds",
+        "--extra",
+        "{\"temperature\":0.7,\"top_p\":0.9}",
+        "--out",
+        "/data/psyche/riley-latency-20261207/evidence/vs2c-gs/r1-sampled-c1.json"
+      ]
+    },
+    {
+      "kind": "load",
+      "tag": "r1",
+      "scenario": "sampled-c8",
+      "argv": [
+        "/usr/bin/python3",
+        "/data/psyche/riley-latency-20261207/load.py",
+        "127.0.0.1:18300",
+        "m",
+        "--prompt-words",
+        "30",
+        "--max-tokens",
+        "64",
+        "--concurrency",
+        "8",
+        "--requests",
+        "192",
+        "--request-seeds",
+        "--extra",
+        "{\"temperature\":0.7,\"top_p\":0.9}",
+        "--out",
+        "/data/psyche/riley-latency-20261207/evidence/vs2c-gs/r1-sampled-c8.json"
+      ]
+    },
+    {
+      "kind": "load",
+      "tag": "r1",
+      "scenario": "sampled-c32",
+      "argv": [
+        "/usr/bin/python3",
+        "/data/psyche/riley-latency-20261207/load.py",
+        "127.0.0.1:18300",
+        "m",
+        "--prompt-words",
+        "30",
+        "--max-tokens",
+        "64",
+        "--concurrency",
+        "32",
+        "--requests",
+        "192",
+        "--request-seeds",
+        "--extra",
+        "{\"temperature\":0.7,\"top_p\":0.9}",
+        "--out",
+        "/data/psyche/riley-latency-20261207/evidence/vs2c-gs/r1-sampled-c32.json"
+      ]
+    },
+    {
+      "kind": "load",
+      "tag": "r1",
+      "scenario": "closed-c8",
+      "argv": [
+        "/usr/bin/python3",
+        "/data/psyche/riley-latency-20261207/load.py",
+        "127.0.0.1:18300",
+        "m",
+        "--prompt-words",
+        "30",
+        "--max-tokens",
+        "64",
+        "--concurrency",
+        "8",
+        "--requests",
+        "192",
+        "--out",
+        "/data/psyche/riley-latency-20261207/evidence/vs2c-gs/r1-closed-c8.json"
+      ]
+    },
+    {
+      "kind": "server",
+      "tag": "v1",
+      "config": "short",
+      "argv": [
+        "/data/psyche/riley-latency-20261207/vllm312/bin/vllm",
+        "serve",
+        "/data/psyche/riley-models/Qwen2.5-0.5B-Instruct-7ae557604adf67be50417f59c2c2f167def9a775",
+        "--served-model-name",
+        "m",
+        "--port",
+        "18300",
+        "--host",
+        "127.0.0.1",
+        "--max-model-len",
+        "1024",
+        "--gpu-memory-utilization",
+        "0.6",
+        "--generation-config",
+        "vllm",
+        "--max-num-seqs",
+        "32",
+        "--disable-log-stats",
+        "--tensor-parallel-size",
+        "1",
+        "--no-enable-prefix-caching"
+      ]
+    },
+    {
+      "kind": "load",
+      "tag": "v1",
+      "scenario": "sampled-c1",
+      "argv": [
+        "/usr/bin/python3",
+        "/data/psyche/riley-latency-20261207/load.py",
+        "127.0.0.1:18300",
+        "m",
+        "--prompt-words",
+        "30",
+        "--max-tokens",
+        "64",
+        "--concurrency",
+        "1",
+        "--requests",
+        "64",
+        "--warmup",
+        "8",
+        "--request-seeds",
+        "--extra",
+        "{\"temperature\":0.7,\"top_p\":0.9}",
+        "--out",
+        "/data/psyche/riley-latency-20261207/evidence/vs2c-gs/v1-sampled-c1.json"
+      ]
+    },
+    {
+      "kind": "load",
+      "tag": "v1",
+      "scenario": "sampled-c8",
+      "argv": [
+        "/usr/bin/python3",
+        "/data/psyche/riley-latency-20261207/load.py",
+        "127.0.0.1:18300",
+        "m",
+        "--prompt-words",
+        "30",
+        "--max-tokens",
+        "64",
+        "--concurrency",
+        "8",
+        "--requests",
+        "192",
+        "--request-seeds",
+        "--extra",
+        "{\"temperature\":0.7,\"top_p\":0.9}",
+        "--out",
+        "/data/psyche/riley-latency-20261207/evidence/vs2c-gs/v1-sampled-c8.json"
+      ]
+    },
+    {
+      "kind": "load",
+      "tag": "v1",
+      "scenario": "sampled-c32",
+      "argv": [
+        "/usr/bin/python3",
+        "/data/psyche/riley-latency-20261207/load.py",
+        "127.0.0.1:18300",
+        "m",
+        "--prompt-words",
+        "30",
+        "--max-tokens",
+        "64",
+        "--concurrency",
+        "32",
+        "--requests",
+        "192",
+        "--request-seeds",
+        "--extra",
+        "{\"temperature\":0.7,\"top_p\":0.9}",
+        "--out",
+        "/data/psyche/riley-latency-20261207/evidence/vs2c-gs/v1-sampled-c32.json"
+      ]
+    },
+    {
+      "kind": "load",
+      "tag": "v1",
+      "scenario": "closed-c8",
+      "argv": [
+        "/usr/bin/python3",
+        "/data/psyche/riley-latency-20261207/load.py",
+        "127.0.0.1:18300",
+        "m",
+        "--prompt-words",
+        "30",
+        "--max-tokens",
+        "64",
+        "--concurrency",
+        "8",
+        "--requests",
+        "192",
+        "--out",
+        "/data/psyche/riley-latency-20261207/evidence/vs2c-gs/v1-closed-c8.json"
+      ]
+    },
+    {
+      "kind": "server",
+      "tag": "v2",
+      "config": "short",
+      "argv": [
+        "/data/psyche/riley-latency-20261207/vllm312/bin/vllm",
+        "serve",
+        "/data/psyche/riley-models/Qwen2.5-0.5B-Instruct-7ae557604adf67be50417f59c2c2f167def9a775",
+        "--served-model-name",
+        "m",
+        "--port",
+        "18300",
+        "--host",
+        "127.0.0.1",
+        "--max-model-len",
+        "1024",
+        "--gpu-memory-utilization",
+        "0.6",
+        "--generation-config",
+        "vllm",
+        "--max-num-seqs",
+        "32",
+        "--disable-log-stats",
+        "--tensor-parallel-size",
+        "1",
+        "--no-enable-prefix-caching"
+      ]
+    },
+    {
+      "kind": "load",
+      "tag": "v2",
+      "scenario": "sampled-c1",
+      "argv": [
+        "/usr/bin/python3",
+        "/data/psyche/riley-latency-20261207/load.py",
+        "127.0.0.1:18300",
+        "m",
+        "--prompt-words",
+        "30",
+        "--max-tokens",
+        "64",
+        "--concurrency",
+        "1",
+        "--requests",
+        "64",
+        "--warmup",
+        "8",
+        "--request-seeds",
+        "--extra",
+        "{\"temperature\":0.7,\"top_p\":0.9}",
+        "--out",
+        "/data/psyche/riley-latency-20261207/evidence/vs2c-gs/v2-sampled-c1.json"
+      ]
+    },
+    {
+      "kind": "load",
+      "tag": "v2",
+      "scenario": "sampled-c8",
+      "argv": [
+        "/usr/bin/python3",
+        "/data/psyche/riley-latency-20261207/load.py",
+        "127.0.0.1:18300",
+        "m",
+        "--prompt-words",
+        "30",
+        "--max-tokens",
+        "64",
+        "--concurrency",
+        "8",
+        "--requests",
+        "192",
+        "--request-seeds",
+        "--extra",
+        "{\"temperature\":0.7,\"top_p\":0.9}",
+        "--out",
+        "/data/psyche/riley-latency-20261207/evidence/vs2c-gs/v2-sampled-c8.json"
+      ]
+    },
+    {
+      "kind": "load",
+      "tag": "v2",
+      "scenario": "sampled-c32",
+      "argv": [
+        "/usr/bin/python3",
+        "/data/psyche/riley-latency-20261207/load.py",
+        "127.0.0.1:18300",
+        "m",
+        "--prompt-words",
+        "30",
+        "--max-tokens",
+        "64",
+        "--concurrency",
+        "32",
+        "--requests",
+        "192",
+        "--request-seeds",
+        "--extra",
+        "{\"temperature\":0.7,\"top_p\":0.9}",
+        "--out",
+        "/data/psyche/riley-latency-20261207/evidence/vs2c-gs/v2-sampled-c32.json"
+      ]
+    },
+    {
+      "kind": "load",
+      "tag": "v2",
+      "scenario": "closed-c8",
+      "argv": [
+        "/usr/bin/python3",
+        "/data/psyche/riley-latency-20261207/load.py",
+        "127.0.0.1:18300",
+        "m",
+        "--prompt-words",
+        "30",
+        "--max-tokens",
+        "64",
+        "--concurrency",
+        "8",
+        "--requests",
+        "192",
+        "--out",
+        "/data/psyche/riley-latency-20261207/evidence/vs2c-gs/v2-closed-c8.json"
+      ]
+    },
+    {
+      "kind": "server",
+      "tag": "r2",
+      "config": "short",
+      "argv": [
+        "/data/psyche/riley-latency-20261207/bin/riley-cand4gs",
+        "serve",
+        "--model",
+        "/data/psyche/riley-models/Qwen2.5-0.5B-Instruct-7ae557604adf67be50417f59c2c2f167def9a775",
+        "--model-id",
+        "m",
+        "--bind",
+        "127.0.0.1:18300",
+        "--max-active-sequences",
+        "32",
+        "--max-weight-bytes",
+        "68719476736",
+        "--inference-profile",
+        "native-bf16-varlen-v1",
+        "--max-output-tokens",
+        "128"
+      ]
+    },
+    {
+      "kind": "load",
+      "tag": "r2",
+      "scenario": "sampled-c1",
+      "argv": [
+        "/usr/bin/python3",
+        "/data/psyche/riley-latency-20261207/load.py",
+        "127.0.0.1:18300",
+        "m",
+        "--prompt-words",
+        "30",
+        "--max-tokens",
+        "64",
+        "--concurrency",
+        "1",
+        "--requests",
+        "64",
+        "--warmup",
+        "8",
+        "--request-seeds",
+        "--extra",
+        "{\"temperature\":0.7,\"top_p\":0.9}",
+        "--out",
+        "/data/psyche/riley-latency-20261207/evidence/vs2c-gs/r2-sampled-c1.json"
+      ]
+    },
+    {
+      "kind": "load",
+      "tag": "r2",
+      "scenario": "sampled-c8",
+      "argv": [
+        "/usr/bin/python3",
+        "/data/psyche/riley-latency-20261207/load.py",
+        "127.0.0.1:18300",
+        "m",
+        "--prompt-words",
+        "30",
+        "--max-tokens",
+        "64",
+        "--concurrency",
+        "8",
+        "--requests",
+        "192",
+        "--request-seeds",
+        "--extra",
+        "{\"temperature\":0.7,\"top_p\":0.9}",
+        "--out",
+        "/data/psyche/riley-latency-20261207/evidence/vs2c-gs/r2-sampled-c8.json"
+      ]
+    },
+    {
+      "kind": "load",
+      "tag": "r2",
+      "scenario": "sampled-c32",
+      "argv": [
+        "/usr/bin/python3",
+        "/data/psyche/riley-latency-20261207/load.py",
+        "127.0.0.1:18300",
+        "m",
+        "--prompt-words",
+        "30",
+        "--max-tokens",
+        "64",
+        "--concurrency",
+        "32",
+        "--requests",
+        "192",
+        "--request-seeds",
+        "--extra",
+        "{\"temperature\":0.7,\"top_p\":0.9}",
+        "--out",
+        "/data/psyche/riley-latency-20261207/evidence/vs2c-gs/r2-sampled-c32.json"
+      ]
+    },
+    {
+      "kind": "load",
+      "tag": "r2",
+      "scenario": "closed-c8",
+      "argv": [
+        "/usr/bin/python3",
+        "/data/psyche/riley-latency-20261207/load.py",
+        "127.0.0.1:18300",
+        "m",
+        "--prompt-words",
+        "30",
+        "--max-tokens",
+        "64",
+        "--concurrency",
+        "8",
+        "--requests",
+        "192",
+        "--out",
+        "/data/psyche/riley-latency-20261207/evidence/vs2c-gs/r2-closed-c8.json"
+      ]
+    }
+  ],
+  "python": "3.10.12 (main, Aug 31 2026, 10:18:17) [GCC 11.4.0]",
+  "source_sha256": {
+    "/data/psyche/riley-latency-20261207/compare_runner.py": "bd17a0b575f7895a75a26fe32874d10110d59fbf87d5b8cdf94eb04f6e2f1da5",
+    "/data/psyche/riley-latency-20261207/compare.py": "4407bffeeacf799d6569d3a9d78390c363c56e8649676cbada23b66511e99ea2",
+    "/data/psyche/riley-latency-20261207/load.py": "75fd1692d84c44ec11d82c9698fa5bb303dffd9819b3417e77a388b9f648d441",
+    "/data/psyche/riley-latency-20261207/bin/riley-cand4gs": "81d70213623aeb03d29957ebf9215c8d890fb79866378ae84175ca2cc8268e6a",
+    "/data/psyche/riley-latency-20261207/vllm312/bin/vllm": "7433b82f5d7eb06d27f46622bc8b41bfa1a952e5d7efe8c0fb8df49198bc0826",
+    "/data/psyche/riley-models/Qwen2.5-0.5B-Instruct-7ae557604adf67be50417f59c2c2f167def9a775/riley-checkpoint.json": "8d69a3a7023a7eba239c19595323756b84eee9525e8a7302ea83407f3be5c3a4"
+  }
+}

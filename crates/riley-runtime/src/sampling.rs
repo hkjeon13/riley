@@ -341,6 +341,15 @@ pub struct SamplingWorkspace {
     probabilities: Vec<f64>,
     log_probabilities: Vec<f64>,
     candidate_ids: Vec<usize>,
+    /// Packed (descending logit, ascending token ID) keys for ordering the
+    /// candidates; see [`descending_candidate_key`].
+    sort_keys: Vec<u128>,
+    /// One counter per BF16 bit pattern for the bucket ordering.
+    bucket_counts: Vec<usize>,
+    /// Candidates outside the history, in bucket order.
+    bucket_ids: Vec<usize>,
+    /// Candidates in the history, whose penalty moved them off BF16 values.
+    history_ids: Vec<usize>,
     history_seen: Vec<bool>,
     raw_logits: Vec<f32>,
 }
@@ -373,6 +382,10 @@ impl SamplingWorkspace {
                 "log probabilities",
             )?,
             candidate_ids: allocate_filled(vocabulary_size, 0, "candidate token IDs")?,
+            sort_keys: allocate_filled(vocabulary_size, 0, "candidate sort keys")?,
+            bucket_counts: allocate_filled(1 << 16, 0, "logit bucket counts")?,
+            bucket_ids: allocate_filled(vocabulary_size, 0, "bucketed candidate IDs")?,
+            history_ids: allocate_filled(vocabulary_size, 0, "history candidate IDs")?,
             history_seen: allocate_filled(vocabulary_size, false, "history markers")?,
             raw_logits: allocate_filled(vocabulary_size, 0.0, "raw logits")?,
         })
@@ -455,12 +468,13 @@ impl SamplingWorkspace {
             self.processed_logits[token_id] *= inverse_temperature;
         }
 
-        let logits = &self.processed_logits;
-        self.candidate_ids[..candidate_count].sort_unstable_by(|left, right| {
-            finite_cmp(logits[*right], logits[*left]).then_with(|| left.cmp(right))
-        });
-
         let mut support_size = params.top_k.unwrap_or(candidate_count).min(candidate_count);
+        if support_size == candidate_count {
+            self.order_by_logit_buckets(logits_bf16_native, candidate_count);
+        } else {
+            self.order_candidates(candidate_count, support_size);
+        }
+
         for &token_id in &self.candidate_ids[support_size..candidate_count] {
             self.processed_logits[token_id] = f64::NEG_INFINITY;
         }
@@ -747,20 +761,102 @@ impl SamplingWorkspace {
         self.distribution(true, 1, Some(winner))
     }
 
+    /// Orders `candidate_ids[..support_size]` by descending logit, then
+    /// ascending token ID: the order of a full sort with [`finite_cmp`] and
+    /// the ID tie-break, which top-p and normalization sum in. Candidates past
+    /// `support_size` are only masked afterwards, so they are selected but
+    /// left unordered. Sorting packed integer keys avoids the indirect float
+    /// comparisons of sorting the IDs by their logits.
+    fn order_candidates(&mut self, candidate_count: usize, support_size: usize) {
+        let keys = &mut self.sort_keys[..candidate_count];
+        for (key, &token_id) in keys.iter_mut().zip(&self.candidate_ids[..candidate_count]) {
+            *key = descending_candidate_key(self.processed_logits[token_id], token_id);
+        }
+        if support_size < candidate_count {
+            if support_size != 0 {
+                keys.select_nth_unstable(support_size - 1);
+                keys[..support_size].sort_unstable();
+            }
+        } else {
+            keys.sort_unstable();
+        }
+        for (token_id, &key) in self.candidate_ids[..candidate_count]
+            .iter_mut()
+            .zip(keys.iter())
+        {
+            *token_id = candidate_key_token(key);
+        }
+    }
+
+    /// The order of [`Self::order_candidates`] for every candidate, without
+    /// a comparison sort. Outside the history a candidate's logit is its BF16
+    /// value times the inverse temperature, which keeps the BF16 order, so a
+    /// stable counting sort over the 2^16 bit patterns orders those (equal
+    /// patterns are equal logits and keep ascending IDs). History candidates
+    /// may carry a penalty, so they are sorted by value and merged in.
+    fn order_by_logit_buckets(&mut self, logits_bf16_native: &[u8], candidate_count: usize) {
+        self.bucket_counts.fill(0);
+        let mut history_count = 0;
+        for &token_id in &self.candidate_ids[..candidate_count] {
+            if self.history_seen[token_id] {
+                self.history_ids[history_count] = token_id;
+                history_count += 1;
+            } else {
+                self.bucket_counts[descending_bf16_bucket(logits_bf16_native, token_id)] += 1;
+            }
+        }
+        let mut position = 0;
+        for count in &mut self.bucket_counts {
+            let start = position;
+            position += *count;
+            *count = start;
+        }
+        let bucketed_count = position;
+        for &token_id in &self.candidate_ids[..candidate_count] {
+            if !self.history_seen[token_id] {
+                let bucket = descending_bf16_bucket(logits_bf16_native, token_id);
+                self.bucket_ids[self.bucket_counts[bucket]] = token_id;
+                self.bucket_counts[bucket] += 1;
+            }
+        }
+        let logits = &self.processed_logits;
+        let before = |left: usize, right: usize| {
+            finite_cmp(logits[right], logits[left]).then_with(|| left.cmp(&right))
+        };
+        self.history_ids[..history_count].sort_unstable_by(|left, right| before(*left, *right));
+        let (mut bucketed, mut history) = (0, 0);
+        for slot in &mut self.candidate_ids[..candidate_count] {
+            let take_bucketed = history == history_count
+                || (bucketed < bucketed_count
+                    && before(self.bucket_ids[bucketed], self.history_ids[history]).is_lt());
+            if take_bucketed {
+                *slot = self.bucket_ids[bucketed];
+                bucketed += 1;
+            } else {
+                *slot = self.history_ids[history];
+                history += 1;
+            }
+        }
+    }
+
     fn apply_top_p(&mut self, support_size: usize, top_p: f64) -> usize {
         if top_p >= 1.0 {
             return support_size;
         }
         let candidates = &self.candidate_ids[..support_size];
         let maximum = self.processed_logits[candidates[0]];
+        // Candidates are in descending logit order, so equal logits are
+        // neighbours: each run computes its term once and adds it as often,
+        // in the same order, as the per-candidate sum did.
+        let mut shifted = ShiftedExp::new(maximum);
         let total = candidates.iter().fold(0.0, |sum, &token_id| {
-            sum + (self.processed_logits[token_id] - maximum).exp()
+            sum + shifted.term(self.processed_logits[token_id])
         });
         let threshold = top_p * total;
         let mut cumulative = 0.0;
         let mut retained = 0;
         for &token_id in candidates {
-            cumulative += (self.processed_logits[token_id] - maximum).exp();
+            cumulative += shifted.term(self.processed_logits[token_id]);
             retained += 1;
             if cumulative >= threshold {
                 break;
@@ -778,14 +874,26 @@ impl SamplingWorkspace {
             .iter()
             .map(|&token_id| self.processed_logits[token_id])
             .fold(f64::NEG_INFINITY, f64::max);
+        let mut shifted = ShiftedExp::new(maximum);
         let normalization_sum = candidates.iter().fold(0.0, |sum, &token_id| {
-            sum + (self.processed_logits[token_id] - maximum).exp()
+            sum + shifted.term(self.processed_logits[token_id])
         });
         let log_shifted_sum = normalization_sum.ln();
+        let mut previous: Option<(u64, f64, f64)> = None;
         for &token_id in candidates {
-            let log_probability = (self.processed_logits[token_id] - maximum) - log_shifted_sum;
+            let logit = self.processed_logits[token_id];
+            let (log_probability, probability) = match previous {
+                Some((bits, log_probability, probability)) if bits == logit.to_bits() => {
+                    (log_probability, probability)
+                }
+                _ => {
+                    let log_probability = (logit - maximum) - log_shifted_sum;
+                    (log_probability, log_probability.exp())
+                }
+            };
+            previous = Some((logit.to_bits(), log_probability, probability));
             self.log_probabilities[token_id] = log_probability;
-            self.probabilities[token_id] = log_probability.exp();
+            self.probabilities[token_id] = probability;
         }
     }
 
@@ -971,8 +1079,72 @@ fn decode_finite_bf16(bytes: &[u8]) -> f32 {
     f32::from_bits(u32::from(bits) << 16)
 }
 
+/// Index of `token_id`'s BF16 logit pattern, ascending as the value
+/// descends. Both zeros share an index, as [`finite_cmp`] holds them equal.
+fn descending_bf16_bucket(logits_bf16_native: &[u8], token_id: usize) -> usize {
+    let offset = token_id * BF16_BYTES;
+    let mut bits = u16::from_ne_bytes([logits_bf16_native[offset], logits_bf16_native[offset + 1]]);
+    if bits == 0x8000 {
+        bits = 0;
+    }
+    let ascending = if bits & 0x8000 != 0 {
+        !bits
+    } else {
+        bits | 0x8000
+    };
+    usize::from(u16::MAX - ascending)
+}
+
 fn finite_cmp(left: f64, right: f64) -> Ordering {
     left.partial_cmp(&right).unwrap_or(Ordering::Equal)
+}
+
+/// A key whose ascending integer order is descending `logit`, then ascending
+/// `token_id`, for finite logits. Negative zero is keyed as positive zero, as
+/// [`finite_cmp`] holds them equal, so the ID breaks that tie too.
+fn descending_candidate_key(logit: f64, token_id: usize) -> u128 {
+    let value = if logit == 0.0 { 0.0 } else { logit };
+    let bits = value.to_bits();
+    // Ascending in the value: flip every bit of negatives, the sign of others.
+    let ascending = if bits >> 63 == 1 {
+        !bits
+    } else {
+        bits | (1 << 63)
+    };
+    (u128::from(!ascending) << 64) | token_id as u128
+}
+
+/// `exp(logit - maximum)`, computed once per run of bit-equal logits.
+struct ShiftedExp {
+    maximum: f64,
+    last: Option<(u64, f64)>,
+}
+
+impl ShiftedExp {
+    const fn new(maximum: f64) -> Self {
+        Self {
+            maximum,
+            last: None,
+        }
+    }
+
+    fn term(&mut self, logit: f64) -> f64 {
+        let bits = logit.to_bits();
+        if let Some((last_bits, value)) = self.last {
+            if last_bits == bits {
+                return value;
+            }
+        }
+        let value = (logit - self.maximum).exp();
+        self.last = Some((bits, value));
+        value
+    }
+}
+
+/// The token ID packed by [`descending_candidate_key`].
+#[allow(clippy::cast_possible_truncation)]
+fn candidate_key_token(key: u128) -> usize {
+    key as u64 as usize
 }
 
 #[cfg(test)]
@@ -1502,6 +1674,263 @@ mod tests {
             .unwrap_err();
         assert_eq!(failure, SamplingFailure::Rng(ScriptedError));
         assert_eq!(rng.calls, 1);
+    }
+
+    /// The order the workspace used before packed keys: every candidate
+    /// sorted by its logit with the ID tie-break.
+    fn comparator_order(logits: &[f64], candidates: &[usize]) -> Vec<usize> {
+        let mut order = candidates.to_vec();
+        order.sort_unstable_by(|left, right| {
+            super::finite_cmp(logits[*right], logits[*left]).then_with(|| left.cmp(right))
+        });
+        order
+    }
+
+    /// Top-p as it was before terms were shared between equal logits.
+    fn legacy_top_p(workspace: &mut SamplingWorkspace, support_size: usize, top_p: f64) -> usize {
+        if top_p >= 1.0 {
+            return support_size;
+        }
+        let candidates = &workspace.candidate_ids[..support_size];
+        let maximum = workspace.processed_logits[candidates[0]];
+        let total = candidates.iter().fold(0.0, |sum, &token_id| {
+            sum + (workspace.processed_logits[token_id] - maximum).exp()
+        });
+        let threshold = top_p * total;
+        let mut cumulative = 0.0;
+        let mut retained = 0;
+        for &token_id in candidates {
+            cumulative += (workspace.processed_logits[token_id] - maximum).exp();
+            retained += 1;
+            if cumulative >= threshold {
+                break;
+            }
+        }
+        for &token_id in &workspace.candidate_ids[retained..support_size] {
+            workspace.processed_logits[token_id] = f64::NEG_INFINITY;
+        }
+        retained
+    }
+
+    /// Normalization as it was before terms were shared between equal logits.
+    fn legacy_normalize(workspace: &mut SamplingWorkspace, support_size: usize) {
+        let candidates = &workspace.candidate_ids[..support_size];
+        let maximum = candidates
+            .iter()
+            .map(|&token_id| workspace.processed_logits[token_id])
+            .fold(f64::NEG_INFINITY, f64::max);
+        let normalization_sum = candidates.iter().fold(0.0, |sum, &token_id| {
+            sum + (workspace.processed_logits[token_id] - maximum).exp()
+        });
+        let log_shifted_sum = normalization_sum.ln();
+        for &token_id in candidates {
+            let log_probability =
+                (workspace.processed_logits[token_id] - maximum) - log_shifted_sum;
+            workspace.log_probabilities[token_id] = log_probability;
+            workspace.probabilities[token_id] = log_probability.exp();
+        }
+    }
+
+    struct XorShift(u64);
+
+    impl XorShift {
+        fn next(&mut self) -> u64 {
+            self.0 ^= self.0 << 13;
+            self.0 ^= self.0 >> 7;
+            self.0 ^= self.0 << 17;
+            self.0
+        }
+    }
+
+    #[test]
+    #[allow(clippy::cast_precision_loss, clippy::cast_possible_truncation)]
+    fn packed_key_order_matches_the_comparator_sort() {
+        let mut rng = XorShift(0x9E37_79B9_7F4A_7C15);
+        for case in 0..400_usize {
+            let vocabulary = 1 + (rng.next() % 600) as usize;
+            let mut workspace = SamplingWorkspace::new(vocabulary).unwrap();
+            // Few distinct values, both zeros and both signs, so ties are common.
+            let palette = [-3.5, -1.0, -0.0, 0.0, 0.25, 1.0, 7.0, -1e-300, 1e300];
+            for token_id in 0..vocabulary {
+                workspace.processed_logits[token_id] = if case % 2 == 0 {
+                    palette[(rng.next() % palette.len() as u64) as usize]
+                } else {
+                    (rng.next() % 2001) as f64 / 7.0 - 140.0
+                };
+            }
+            // A masked subset leaves gaps in the candidate IDs.
+            let mut candidate_count = 0;
+            for token_id in 0..vocabulary {
+                if case % 3 != 0 || rng.next() % 4 != 0 {
+                    workspace.candidate_ids[candidate_count] = token_id;
+                    candidate_count += 1;
+                }
+            }
+            if candidate_count == 0 {
+                continue;
+            }
+            let expected = comparator_order(
+                &workspace.processed_logits,
+                &workspace.candidate_ids[..candidate_count],
+            );
+            let support = match rng.next() % 3 {
+                0 => candidate_count,
+                1 => 1 + (rng.next() as usize % candidate_count),
+                _ => 1,
+            };
+            workspace.order_candidates(candidate_count, support);
+            let ordered = &workspace.candidate_ids[..candidate_count];
+            assert_eq!(&ordered[..support], &expected[..support], "case {case}");
+            let mut rest = ordered[support..].to_vec();
+            let mut expected_rest = expected[support..].to_vec();
+            rest.sort_unstable();
+            expected_rest.sort_unstable();
+            assert_eq!(rest, expected_rest, "case {case}");
+        }
+    }
+
+    #[test]
+    fn sampled_distributions_match_the_comparator_sort() {
+        let mut rng = XorShift(0x2545_F491_4F6C_DD1D);
+        for case in 0..240_usize {
+            let vocabulary = 64 + (rng.next() % 3000) as usize;
+            let values: Vec<f32> = (0..vocabulary)
+                .map(|_| match rng.next() % 43 {
+                    41 => -0.0,
+                    42 => 0.0,
+                    step => f32::from(u8::try_from(step).unwrap()) / 4.0 - 5.0,
+                })
+                .collect();
+            let params = SamplingParams {
+                temperature: [0.3, 0.7, 1.0, 1.7][case % 4],
+                top_k: [None, Some(1), Some(5), Some(vocabulary)][(case / 4) % 4],
+                top_p: [None, Some(0.5), Some(0.9), Some(1.0)][(case / 16) % 4],
+                repetition_penalty: if case % 5 == 0 { 1.3 } else { 1.0 },
+            };
+            let history: Vec<u32> = (0..u32::try_from(vocabulary / 7).unwrap()).collect();
+            let mut workspace = SamplingWorkspace::new(vocabulary).unwrap();
+            let distribution = workspace
+                .process_bf16_native(
+                    &bf16_bytes(&values),
+                    TokenConstraints::AllowAll,
+                    &history,
+                    params,
+                )
+                .unwrap();
+            let processed: Vec<u64> = distribution
+                .probabilities()
+                .iter()
+                .chain(distribution.log_probabilities())
+                .chain(distribution.processed_logits())
+                .map(|value| value.to_bits())
+                .collect();
+            let support = distribution.support_size();
+
+            // Reference: the same processing with the comparator sort. Every
+            // value is a multiple of 1/4 in [-5, 5], so BF16 holds it exactly.
+            let mut reference = SamplingWorkspace::new(vocabulary).unwrap();
+            let raw_logits: Vec<f64> = values
+                .iter()
+                .enumerate()
+                .map(|(token_id, &value)| {
+                    let mut logit = f64::from(value);
+                    if token_id < history.len() {
+                        logit = if logit > 0.0 {
+                            logit / f64::from(params.repetition_penalty)
+                        } else if logit < 0.0 {
+                            logit * f64::from(params.repetition_penalty)
+                        } else {
+                            logit
+                        };
+                    }
+                    logit * (1.0 / f64::from(params.temperature))
+                })
+                .collect();
+            let order = comparator_order(&raw_logits, &(0..vocabulary).collect::<Vec<_>>());
+            reference.processed_logits.copy_from_slice(&raw_logits);
+            reference.probabilities.fill(0.0);
+            reference.log_probabilities.fill(f64::NEG_INFINITY);
+            reference.candidate_ids[..vocabulary].copy_from_slice(&order);
+            let mut reference_support = params.top_k.unwrap_or(vocabulary).min(vocabulary);
+            for &token_id in &order[reference_support..] {
+                reference.processed_logits[token_id] = f64::NEG_INFINITY;
+            }
+            if let Some(top_p) = params.top_p {
+                reference_support = legacy_top_p(&mut reference, reference_support, top_p);
+            }
+            legacy_normalize(&mut reference, reference_support);
+            let expected: Vec<u64> = reference
+                .probabilities
+                .iter()
+                .chain(&reference.log_probabilities)
+                .chain(&reference.processed_logits)
+                .map(|value| value.to_bits())
+                .collect();
+            assert_eq!(support, reference_support, "case {case}");
+            assert!(
+                processed == expected,
+                "case {case}: distribution bits differ"
+            );
+        }
+    }
+
+    /// `cargo test -p riley-runtime --release --lib -- --ignored --nocapture
+    /// candidate_ordering_speed` prints, per row at a Qwen vocabulary, the
+    /// ordering step against the comparator sort it replaced, and the whole
+    /// processing pass.
+    #[test]
+    #[ignore = "timing only"]
+    #[allow(clippy::cast_precision_loss)]
+    fn candidate_ordering_speed() {
+        const VOCABULARY: usize = 152_064;
+        const ROWS: u32 = 20;
+        let mut rng = XorShift(7);
+        let values: Vec<f32> = (0..VOCABULARY)
+            .map(|_| (rng.next() % 4000) as f32 / 200.0 - 10.0)
+            .collect();
+        let bytes = bf16_bytes(&values);
+        let scaled: Vec<f64> = values.iter().map(|&value| f64::from(value) / 0.7).collect();
+        let all: Vec<usize> = (0..VOCABULARY).collect();
+        let mut workspace = SamplingWorkspace::new(VOCABULARY).unwrap();
+        let per_row =
+            |start: std::time::Instant| start.elapsed().as_secs_f64() * 1e3 / f64::from(ROWS);
+        for (label, top_k, top_p) in [
+            ("top_p 0.9", None, Some(0.9)),
+            ("top_k 50", Some(50), None),
+            ("top_k 50, top_p 0.9", Some(50), Some(0.9)),
+            ("neither", None, None),
+        ] {
+            let support = top_k.unwrap_or(VOCABULARY);
+            let start = std::time::Instant::now();
+            for _ in 0..ROWS {
+                workspace.processed_logits.copy_from_slice(&scaled);
+                workspace.candidate_ids.copy_from_slice(&all);
+                workspace.order_candidates(VOCABULARY, support);
+            }
+            let packed = per_row(start);
+            let start = std::time::Instant::now();
+            for _ in 0..ROWS {
+                workspace.processed_logits.copy_from_slice(&scaled);
+                std::hint::black_box(comparator_order(&workspace.processed_logits, &all));
+            }
+            let comparator = per_row(start);
+            let params = SamplingParams {
+                temperature: 0.7,
+                top_k,
+                top_p,
+                ..SamplingParams::default()
+            };
+            let start = std::time::Instant::now();
+            for _ in 0..ROWS {
+                workspace
+                    .process_bf16_native(&bytes, TokenConstraints::AllowAll, &[], params)
+                    .unwrap();
+            }
+            let whole = per_row(start);
+            println!(
+                "{label}: ordering {packed:.2} ms/row (comparator sort {comparator:.2}); whole pass {whole:.2} ms/row"
+            );
+        }
     }
 
     #[test]

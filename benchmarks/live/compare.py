@@ -34,9 +34,16 @@ SCENARIOS = {
     "shared-c8": (SHORT, "--shared-prefix-words 330 --prompt-words 20 --max-tokens 32 --concurrency 8 --requests 192"),
     "shared-c32": (SHORT, "--shared-prefix-words 330 --prompt-words 20 --max-tokens 32 --concurrency 32 --requests 192"),
     "logprobs-c8": (SHORT, '--prompt-words 30 --max-tokens 64 --concurrency 8 --requests 192 '
-                           '--extra {"logprobs":true,"top_logprobs":5}'),
+                           '--extra \'{"logprobs":true,"top_logprobs":5}\''),
     "logprobs-c32": (SHORT, '--prompt-words 30 --max-tokens 64 --concurrency 32 --requests 192 '
-                            '--extra {"logprobs":true,"top_logprobs":5}'),
+                            '--extra \'{"logprobs":true,"top_logprobs":5}\''),
+    # Sampled decoding (API default temperature is 1.0): every request has its own seed.
+    "sampled-c1": (SHORT, '--prompt-words 30 --max-tokens 64 --concurrency 1 --requests 64 --warmup 8 '
+                          '--request-seeds --extra \'{"temperature":0.7,"top_p":0.9}\''),
+    "sampled-c8": (SHORT, '--prompt-words 30 --max-tokens 64 --concurrency 8 --requests 192 '
+                          '--request-seeds --extra \'{"temperature":0.7,"top_p":0.9}\''),
+    "sampled-c32": (SHORT, '--prompt-words 30 --max-tokens 64 --concurrency 32 --requests 192 '
+                           '--request-seeds --extra \'{"temperature":0.7,"top_p":0.9}\''),
 }
 
 if __name__ == "__main__":

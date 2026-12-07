@@ -78,7 +78,8 @@ usage:
   riley serve --model PATH [options]
 
 serve options:
-  --inference-profile MODE       native-bf16-v1 | native-bf16-varlen-v1 | native-bf16-prefix-32k-v1
+  --inference-profile MODE       native-bf16-v1 | native-bf16-varlen-v1 | native-bf16-prefix-32k-v1 |
+                                 native-bf16-prefix-32k-tile-v1
                                  opt-in BF16 defaults; explicit options override
   --native-attention-mode MODE   page-v1 | fixed-tile-unsplit-v1 (D64/D128 tensor-core native route)
   --attention-kv-chunk-tokens N  fixed-tile context split, multiple of 16 (default: 512)
@@ -116,6 +117,15 @@ serve options:
                                  prompt's output does not change (default: off)
   --prefill-burst-max-decode-rows N
                                  most decode rows at which the whole budget stays open (default: 8)
+  --prefill-order MODE           arrival or shortest-first-v1: plan prompts with fewer remaining
+                                 tokens first, aged prompts in arrival order (default: arrival;
+                                 shortest-first-v1 on a native-bf16-varlen-v1 server with
+                                 --max-sequence-tokens 1025..=8192)
+  --admission-lookahead N        admit up to N waiting requests that fit behind a head that waits
+                                 for KV room (default: 0)
+  --prefix-cache-inflight MODE   compute or wait-v1: with the prefix cache, a prompt waits while
+                                 another prompt computes its next block, then reuses it
+                                 (default: wait-v1 with --prefix-cache-blocks, else compute)
   --prefill-burst-max-decode-percent P
                                  the same bound as P percent of --max-active-sequences, rounded up
                                  (exclusive with --prefill-burst-max-decode-rows)
@@ -244,6 +254,9 @@ struct ServeOptions {
     prefill_plateau: Option<riley_scheduler::PrefillPlateauPolicy>,
     prefill_coalescing: Option<riley_scheduler::PrefillCoalescingPolicy>,
     prefill_burst: Option<riley_scheduler::PrefillBurstPolicy>,
+    prefill_shortest_first: bool,
+    admission_lookahead: usize,
+    prefix_wait_inflight: bool,
     physical_kv_blocks: Option<usize>,
     prefix_cache_blocks: Option<usize>,
     api_key_env: Option<String>,
@@ -516,6 +529,9 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<CliC
     let mut prefill_burst_max_decode_rows = None;
     let mut prefill_burst_max_decode_percent = None;
     let mut prefill_burst_min_prompt_tokens = None;
+    let mut prefill_shortest_first = None;
+    let mut admission_lookahead = None;
+    let mut prefix_wait_inflight = None;
     let mut physical_kv_blocks = None;
     let mut prefix_cache_blocks = None;
     let mut api_key_env = None;
@@ -765,6 +781,41 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<CliC
                     "--prefill-burst-min-prompt-tokens",
                 )?,
                 "--prefill-burst-min-prompt-tokens",
+            )?,
+            "--prefill-order" => set_once(
+                &mut prefill_shortest_first,
+                match parse_utf8(next_value(&mut arguments, "--prefill-order")?, "--prefill-order")?
+                    .as_str()
+                {
+                    "arrival" => false,
+                    "shortest-first-v1" => true,
+                    _ => return Err("--prefill-order requires arrival or shortest-first-v1".to_owned()),
+                },
+                "--prefill-order",
+            )?,
+            "--prefix-cache-inflight" => set_once(
+                &mut prefix_wait_inflight,
+                match parse_utf8(
+                    next_value(&mut arguments, "--prefix-cache-inflight")?,
+                    "--prefix-cache-inflight",
+                )?
+                .as_str()
+                {
+                    "compute" => false,
+                    "wait-v1" => true,
+                    _ => {
+                        return Err("--prefix-cache-inflight requires compute or wait-v1".to_owned());
+                    }
+                },
+                "--prefix-cache-inflight",
+            )?,
+            "--admission-lookahead" => set_once(
+                &mut admission_lookahead,
+                parse_number(
+                    next_value(&mut arguments, "--admission-lookahead")?,
+                    "--admission-lookahead",
+                )?,
+                "--admission-lookahead",
             )?,
             "--prefill-burst-max-decode-percent" => set_once(
                 &mut prefill_burst_max_decode_percent,
@@ -1629,11 +1680,13 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<CliC
         }
     }
     if native_attention_mode == Some(NativeAttentionMode::FixedTileUnsplit)
-        && (batch_token_budget > 1024
-            || max_sequence_tokens.is_none_or(|n| n > 8192)
-            || max_active_sequences > 32)
+        && !fixed_tile_geometry_supported(
+            max_sequence_tokens,
+            batch_token_budget,
+            max_active_sequences,
+        )
     {
-        return Err("fixed-tile-unsplit-v1 requires an explicit context bound <=8192, batch budget <=1024 and at most 32 active sequences".into());
+        return Err("fixed-tile-unsplit-v1 requires an explicit context bound with a measured geometry: <=8192 tokens with budget <=2048 and <=32 sequences, <=32768 with budget <=256 and <=8, or <=131072 with budget <=32 and <=2".into());
     }
     if d128_global_merge
         && decode_attention_backend
@@ -1726,6 +1779,8 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<CliC
     let maximum_paged_batch_tokens = match decode_attention_backend {
         DecodeAttentionBackendMode::OwnedHfEagerBf16V1 => 8192,
         DecodeAttentionBackendMode::MaterializedBf16ReferenceD64 => 512,
+        // The fixed-tile planner plans up to 2,048 rows.
+        _ if native_attention_mode == Some(NativeAttentionMode::FixedTileUnsplit) => 2048,
         _ => NATIVE_BF16_PAGED_SPLIT_GQA_D128_TWO_STAGE_MAX_BATCH_TOKENS,
     };
     if decode_attention_backend.uses_paged_geometry()
@@ -1771,6 +1826,11 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<CliC
         prefill_plateau,
         prefill_coalescing,
         prefill_burst,
+        prefill_shortest_first: prefill_shortest_first.unwrap_or(false),
+        admission_lookahead: admission_lookahead.unwrap_or(0),
+        // With the prefix cache a prompt waits for the same block in flight
+        // by default (decision D8); outputs do not change.
+        prefix_wait_inflight: prefix_wait_inflight.unwrap_or(prefix_cache_blocks.is_some()),
         physical_kv_blocks,
         prefix_cache_blocks,
         api_key_env,
@@ -2101,6 +2161,25 @@ fn is_canonical_positive_decimal(value: &str) -> bool {
 
 fn c02_candidate_id_error() -> String {
     "--c02-candidate-id must match riley-X.Y.Z-rcN with canonical decimal components".to_owned()
+}
+
+/// Context, step and slot bounds under which fixed-tile attention was
+/// measured: the 8K serving matrix, and the long-context runs of
+/// docs/agentic-serving/02-prefill-and-reuse.md (Qwen 32K with steps of 256
+/// and 8 slots, Llama to 112K with steps of 32 and 2 slots). The planner's
+/// partial-state workspace grows with context times rows, which these bounds
+/// keep inside what those runs allocated.
+fn fixed_tile_geometry_supported(
+    max_sequence_tokens: Option<usize>,
+    batch_token_budget: usize,
+    max_active_sequences: usize,
+) -> bool {
+    let Some(tokens) = max_sequence_tokens else {
+        return false;
+    };
+    (tokens <= 8192 && batch_token_budget <= 2048 && max_active_sequences <= 32)
+        || (tokens <= 32_768 && batch_token_budget <= 256 && max_active_sequences <= 8)
+        || (tokens <= 131_072 && batch_token_budget <= 32 && max_active_sequences <= 2)
 }
 
 #[cfg(any(feature = "cuda", test))]
@@ -2869,6 +2948,12 @@ fn run_serve(
     .with_prefill_plateau_policy(options.prefill_plateau.clone())
     .and_then(|engine| engine.with_prefill_coalescing_policy(options.prefill_coalescing))
     .and_then(|engine| engine.with_prefill_burst_policy(options.prefill_burst))
+    .map(|engine| {
+        engine
+            .with_prefill_shortest_first(options.prefill_shortest_first)
+            .with_admission_lookahead(options.admission_lookahead)
+            .with_prefix_wait_inflight(options.prefix_wait_inflight)
+    })
     .and_then(|engine| engine.with_prefix_cache(options.prefix_cache_blocks))
     .map_err(|error| {
         format!("invalid prefill plateau, coalescing or prefix cache policy: {error}")
@@ -6165,6 +6250,9 @@ mod tests {
                 prefill_plateau: None,
                 prefill_coalescing: None,
                 prefill_burst: None,
+                prefill_shortest_first: false,
+                admission_lookahead: 0,
+                prefix_wait_inflight: false,
                 physical_kv_blocks: None,
                 prefix_cache_blocks: None,
                 api_key_env: None,
@@ -6588,6 +6676,9 @@ mod tests {
                 prefill_plateau: None,
                 prefill_coalescing: None,
                 prefill_burst: None,
+                prefill_shortest_first: false,
+                admission_lookahead: 0,
+                prefix_wait_inflight: false,
                 physical_kv_blocks: Some(512),
                 prefix_cache_blocks: None,
                 api_key_env: None,
@@ -6881,6 +6972,9 @@ mod tests {
                 prefill_plateau: None,
                 prefill_coalescing: None,
                 prefill_burst: None,
+                prefill_shortest_first: false,
+                admission_lookahead: 0,
+                prefix_wait_inflight: false,
                 physical_kv_blocks: None,
                 prefix_cache_blocks: None,
                 api_key_env: None,
@@ -7439,6 +7533,9 @@ mod tests {
                 prefill_plateau: None,
                 prefill_coalescing: None,
                 prefill_burst: None,
+                prefill_shortest_first: false,
+                admission_lookahead: 0,
+                prefix_wait_inflight: false,
                 physical_kv_blocks: None,
                 prefix_cache_blocks: None,
                 api_key_env: None,
@@ -7944,6 +8041,89 @@ mod native_profile_cli_tests {
     }
 
     #[test]
+    fn prefix_32k_tile_profile_is_the_32k_profile_with_fixed_tile_attention() {
+        let named = [
+            "serve",
+            "--model",
+            "/m",
+            "--inference-profile",
+            "native-bf16-prefix-32k-tile-v1",
+        ];
+        let explicit = [
+            "serve",
+            "--model",
+            "/m",
+            "--inference-profile",
+            "native-bf16-prefix-32k-v1",
+            "--native-attention-mode",
+            "fixed-tile-unsplit-v1",
+        ];
+        assert_eq!(
+            parse_arguments(named.map(OsString::from)).unwrap(),
+            parse_arguments(explicit.map(OsString::from)).unwrap()
+        );
+    }
+
+    #[test]
+    fn prefill_order_and_admission_lookahead_parse_and_default_off() {
+        let CliCommand::Serve(default) = parse(&[]).unwrap() else {
+            panic!("serve")
+        };
+        assert!(!default.prefill_shortest_first);
+        assert_eq!(default.admission_lookahead, 0);
+        let CliCommand::Serve(set) = parse(&[
+            "--prefill-order",
+            "shortest-first-v1",
+            "--admission-lookahead",
+            "4",
+        ])
+        .unwrap() else {
+            panic!("serve")
+        };
+        assert!(set.prefill_shortest_first);
+        assert_eq!(set.admission_lookahead, 4);
+        assert!(parse(&["--prefill-order", "random"]).is_err());
+        assert!(!default.prefix_wait_inflight);
+        let CliCommand::Serve(wait) = parse(&["--prefix-cache-inflight", "wait-v1"]).unwrap()
+        else {
+            panic!("serve")
+        };
+        assert!(wait.prefix_wait_inflight);
+        let CliCommand::Serve(cached) = parse(&["--prefix-cache-blocks", "64"]).unwrap() else {
+            panic!("serve")
+        };
+        assert!(
+            cached.prefix_wait_inflight,
+            "the prefix cache waits by default"
+        );
+        let CliCommand::Serve(computed) = parse(&[
+            "--prefix-cache-blocks",
+            "64",
+            "--prefix-cache-inflight",
+            "compute",
+        ])
+        .unwrap() else {
+            panic!("serve")
+        };
+        assert!(!computed.prefix_wait_inflight);
+        assert!(parse(&["--prefix-cache-inflight", "maybe"]).is_err());
+    }
+
+    #[test]
+    fn fixed_tile_geometry_follows_the_measured_bounds() {
+        assert!(fixed_tile_geometry_supported(Some(8192), 2048, 32));
+        assert!(!fixed_tile_geometry_supported(Some(8192), 4096, 32));
+        assert!(!fixed_tile_geometry_supported(Some(8193), 1024, 32));
+        assert!(fixed_tile_geometry_supported(Some(32_768), 256, 8));
+        assert!(!fixed_tile_geometry_supported(Some(32_768), 512, 8));
+        assert!(!fixed_tile_geometry_supported(Some(32_768), 256, 9));
+        assert!(fixed_tile_geometry_supported(Some(131_072), 32, 2));
+        assert!(!fixed_tile_geometry_supported(Some(131_073), 32, 2));
+        assert!(!fixed_tile_geometry_supported(None, 256, 8));
+        assert!(fixed_tile_geometry_supported(Some(1024), 2048, 8));
+    }
+
+    #[test]
     fn native_profile_selects_the_measured_route_and_keeps_default_launch_unchanged() {
         let CliCommand::Serve(p) = parse(&[]).unwrap() else {
             panic!("serve")
@@ -8026,13 +8206,20 @@ mod native_profile_cli_tests {
             Some(NativeAttentionMode::FixedTileUnsplit)
         );
         for extra in [
-            &["--max-sequence-tokens", "8193"][..],
+            // Past 8K only the measured long-context geometries are accepted.
+            &["--max-sequence-tokens", "32769"][..],
+            &[
+                "--max-sequence-tokens",
+                "8193",
+                "--max-active-sequences",
+                "9",
+            ],
             &["--max-active-sequences", "33"],
             &[
                 "--batch-token-budget",
-                "2048",
+                "4096",
                 "--batch-shape-buckets",
-                "1,2,4,8,16,32,64,128,256,512,1024,2048",
+                "1,2,4,8,16,32,64,128,256,512,1024,2048,4096",
             ],
         ] {
             assert!(

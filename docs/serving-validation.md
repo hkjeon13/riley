@@ -60,6 +60,12 @@ Riley / vLLM, times in ms:
 | reason-c8 | 566 / **594** | **27.4** / 40.2 | **27.7** / 40.6 | **34.7** / 40.8 | 12.7 / **12.3** |
 | reason-c32 | 2080 / 2078 | **29.2** / 46.5 | **33.2** / 67.8 | **35.0** / 68.8 | **13.6** / 13.7 |
 
+The mid-* and rag-* rows here are from 2026-11-02, before the tokenizer and
+prompt-step changes below. Later shared-prefix waves fell from 105 to 33 ms
+TTFT p95 with the tokenizer change alone. So the mid-c32 tail (708 against
+361 ms) is stale: re-measure it before using it
+([plan](latency-plan/phase-0-baseline.md)).
+
 No request failed in any cell. Riley's inter-token p99 stays lower under long
 prompts (rag-c8 24.1 against 129.5 ms), because prompt work is cut into steps
 that never stall decoding.

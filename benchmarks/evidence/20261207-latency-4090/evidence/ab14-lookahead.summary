@@ -1,0 +1,6 @@
+mixed-c8: 64 requests x 4 runs, outputs identical (vs look-r1)
+    look   output_tok_s=1978.82  ttft_p50_ms=185.54  ttft_p95_ms=749.97  tpot_p50_ms=2.21  itl_p99_ms=3.34  e2e_p50_ms=619.60
+    strict output_tok_s=1926.28  ttft_p50_ms=313.36  ttft_p95_ms=716.04  tpot_p50_ms=2.20  itl_p99_ms=3.33  e2e_p50_ms=689.56
+rag-c8: 64 requests x 4 runs, outputs identical (vs look-r1)
+    look   output_tok_s=1179.45  ttft_p50_ms=408.45  ttft_p95_ms=678.83  tpot_p50_ms=2.29  itl_p99_ms=3.35  e2e_p50_ms=592.56
+    strict output_tok_s=1131.99  ttft_p50_ms=398.51  ttft_p95_ms=584.45  tpot_p50_ms=2.26  itl_p99_ms=3.34  e2e_p50_ms=626.49

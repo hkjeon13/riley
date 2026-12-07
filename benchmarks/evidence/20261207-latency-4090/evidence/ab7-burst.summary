@@ -1,0 +1,20 @@
+closed-c8: 192 requests x 6 runs, outputs identical (vs burst-r1)
+    burst  output_tok_s=4105.66  ttft_p50_ms=4.56  ttft_p95_ms=5.12  tpot_p50_ms=1.90  itl_p99_ms=2.55  e2e_p50_ms=124.30
+    idle   output_tok_s=4105.15  ttft_p50_ms=4.55  ttft_p95_ms=5.14  tpot_p50_ms=1.90  itl_p99_ms=2.53  e2e_p50_ms=124.28
+    steps256 output_tok_s=4102.59  ttft_p50_ms=4.59  ttft_p95_ms=5.13  tpot_p50_ms=1.90  itl_p99_ms=2.51  e2e_p50_ms=124.29
+rag-c1: 16 requests x 6 runs, outputs identical (vs burst-r1)
+    burst  output_tok_s=462.99  ttft_p50_ms=31.84  ttft_p95_ms=32.35  tpot_p50_ms=1.91  itl_p99_ms=2.03  e2e_p50_ms=259.59
+    idle   output_tok_s=462.42  ttft_p50_ms=31.92  ttft_p95_ms=32.44  tpot_p50_ms=1.91  itl_p99_ms=2.24  e2e_p50_ms=259.99
+    steps256 output_tok_s=456.34  ttft_p50_ms=38.33  ttft_p95_ms=39.63  tpot_p50_ms=1.91  itl_p99_ms=2.08  e2e_p50_ms=261.27
+rag-c8: 64 requests x 6 runs, outputs identical (vs burst-r1)
+    burst  output_tok_s=1862.28  ttft_p50_ms=39.06  ttft_p95_ms=95.80  tpot_p50_ms=3.74  itl_p99_ms=9.87  e2e_p50_ms=432.20
+    idle   output_tok_s=1944.05  ttft_p50_ms=85.23  ttft_p95_ms=162.81  tpot_p50_ms=2.82  itl_p99_ms=3.49  e2e_p50_ms=392.68
+    steps256 output_tok_s=1905.46  ttft_p50_ms=96.46  ttft_p95_ms=181.76  tpot_p50_ms=2.80  itl_p99_ms=3.53  e2e_p50_ms=405.18
+rag-r3: 64 requests x 6 runs, outputs identical (vs burst-r1)
+    burst  output_tok_s=228.46  ttft_p50_ms=32.09  ttft_p95_ms=36.58  tpot_p50_ms=1.91  itl_p99_ms=7.53  e2e_p50_ms=261.64
+    idle   output_tok_s=228.44  ttft_p50_ms=32.13  ttft_p95_ms=45.69  tpot_p50_ms=1.91  itl_p99_ms=3.09  e2e_p50_ms=262.04
+    steps256 output_tok_s=228.38  ttft_p50_ms=38.62  ttft_p95_ms=45.58  tpot_p50_ms=1.91  itl_p99_ms=3.09  e2e_p50_ms=263.84
+rag6k-c1: 16 requests x 6 runs, outputs identical (vs burst-r1)
+    burst  output_tok_s=395.87  ttft_p50_ms=57.97  ttft_p95_ms=58.43  tpot_p50_ms=2.01  itl_p99_ms=2.25  e2e_p50_ms=313.57
+    idle   output_tok_s=395.48  ttft_p50_ms=58.15  ttft_p95_ms=58.70  tpot_p50_ms=2.01  itl_p99_ms=2.31  e2e_p50_ms=313.75
+    steps256 output_tok_s=384.69  ttft_p50_ms=67.02  ttft_p95_ms=68.34  tpot_p50_ms=2.01  itl_p99_ms=2.11  e2e_p50_ms=322.20

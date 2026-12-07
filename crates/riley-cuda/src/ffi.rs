@@ -2403,6 +2403,16 @@ unsafe extern "C" {
         stream: *mut RawStream,
         error: *mut ErrorInfo,
     ) -> i32;
+    fn riley_cuda_bf16_sample_execute(
+        logits: RawBufferSpan,
+        records: RawBufferSpan,
+        record_count: u64,
+        logit_row_count: u64,
+        vocabulary_size: u64,
+        addressable: u64,
+        stream: *mut RawStream,
+        error: *mut ErrorInfo,
+    ) -> i32;
     fn riley_cuda_bf16_logprob_summary_execute(
         logits: RawBufferSpan,
         greedy: RawBufferSpan,
@@ -13258,6 +13268,32 @@ pub(super) fn bf16_argmax_fp32_ties_execute(
   // SAFETY: every borrowed opaque resource remains live for the synchronously completing native operation.
   unsafe{riley_cuda_bf16_argmax_fp32_ties_execute(logits,results,hidden,weight,row_indices,row_count,vocabulary_size,candidate_count,hidden_size,hidden_rows,u32::from(rows_gathered),window_ulps,stream,error)},
     )
+}
+pub(super) fn bf16_sample_execute(
+    logits: RawBufferSpan,
+    records: RawBufferSpan,
+    record_count: u64,
+    logit_row_count: u64,
+    vocabulary_size: u64,
+    addressable: u64,
+    stream: &mut StreamHandle,
+) -> CudaResult<()> {
+    primitive_status("execute BF16 GPU sampling", stream, |stream, error| {
+        // SAFETY: every borrowed opaque resource remains live for the
+        // synchronously completing native operation.
+        unsafe {
+            riley_cuda_bf16_sample_execute(
+                logits,
+                records,
+                record_count,
+                logit_row_count,
+                vocabulary_size,
+                addressable,
+                stream,
+                error,
+            )
+        }
+    })
 }
 #[allow(clippy::too_many_arguments)]
 pub(super) fn bf16_logprob_summary_execute(

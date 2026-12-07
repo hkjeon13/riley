@@ -1,0 +1,29 @@
+   Compiling typenum v1.20.1
+   Compiling serde_core v1.0.228
+   Compiling serde_json v1.0.145
+   Compiling memchr v2.8.3
+   Compiling ryu v1.0.23
+   Compiling riley-core v0.1.0 (/data/psyche/riley-latency-20261207/src-cand6/crates/riley-core)
+   Compiling itoa v1.0.18
+   Compiling cfg-if v1.0.4
+   Compiling cpufeatures v0.3.0
+warning: riley-cuda@0.1.0: riley-cuda: CUDA toolkit=/data/cuda-12.8.1 nvcc=/data/cuda-12.8.1/bin/nvcc
+warning: riley-cuda@0.1.0: riley-cuda: CUDA AOT architectures=89 (compile targets only; no runtime device detection)
+warning: riley-cuda@0.1.0: riley-cuda: cuBLASLt strategy=shared linker=/data/cuda-12.8.1/lib64/libcublasLt.so
+warning: riley-cuda@0.1.0: riley-cuda: CUDA Runtime strategy=shared linker=/data/cuda-12.8.1/lib64/libcudart.so
+warning: riley-cuda@0.1.0: riley-cuda: CUDA Driver linker=/data/cuda-12.8.1/targets/x86_64-linux/lib/stubs/libcuda.so
+   Compiling riley-cuda v0.1.0 (/data/psyche/riley-latency-20261207/src-cand6/crates/riley-cuda)
+   Compiling hybrid-array v0.4.14
+   Compiling crypto-common v0.2.2
+   Compiling block-buffer v0.12.1
+   Compiling digest v0.11.3
+   Compiling sha2 v0.11.0
+    Finished `release` profile [optimized + debuginfo] target(s) in 8.36s
+     Running tests/flashinfer_attention_gpu.rs (target/release/deps/flashinfer_attention_gpu-b62ce977c6fc5087)
+
+running 2 tests
+test flashinfer_rows_are_batch_invariant_and_close_to_the_page_path ... ok
+test wide_steps_keep_every_rows_bytes ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 10.33s
+

@@ -42,6 +42,37 @@ const NATIVE_BF16: &[(&str, &str)] = &[
     ("--prompt-attention", "dense-v1"),
 ];
 
+/// Step options of the fixed-tile profile on a long-context server (an
+/// explicit `--max-sequence-tokens` above 1,024 and at most 8,192) when none
+/// is given: steps of 1,024 rows while nothing decodes and of 512 while
+/// requests decode, and prompts with fewer remaining tokens first. Measured
+/// on an RTX 4090 against vLLM 0.27.1 (docs/latency-plan, decisions D6, D7).
+/// Outputs do not change.
+const LONG_CONTEXT_STEPS: &[(&str, &str)] = &[
+    ("--batch-token-budget", "1024"),
+    ("--prefill-chunk-tokens", "1024"),
+    (
+        "--batch-shape-buckets",
+        "1,2,4,8,16,24,32,48,64,80,96,112,128,144,160,176,192,208,224,240,256,512,1024",
+    ),
+    ("--prefill-burst-steady-budget", "512"),
+    ("--prefill-burst-max-decode-rows", "0"),
+    ("--prefill-burst-min-prompt-tokens", "512"),
+];
+
+/// Options a caller sets to choose the step geometry themselves.
+const STEP_OPTIONS: &[&str] = &[
+    "--batch-token-budget",
+    "--prefill-chunk-tokens",
+    "--batch-shape-buckets",
+    "--batch-shape-policy",
+    "--prefill-burst-steady-budget",
+    "--prefill-burst-max-decode-rows",
+    "--prefill-burst-max-decode-percent",
+    "--prefill-burst-min-prompt-tokens",
+    "--prefill-plateau-rows",
+];
+
 const PREFIX_32K: &[(&str, &str)] = &[
     ("--max-sequence-tokens", "32768"),
     ("--max-active-sequences", "8"),
@@ -55,9 +86,11 @@ enum Profile {
     Page,
     FixedTile,
     Prefix32k,
+    /// The 32K configuration with fixed-tile attention instead of page.
+    Prefix32kTile,
 }
 
-const PROFILE_ERROR: &str = "--inference-profile requires native-bf16-v1, native-bf16-varlen-v1 or native-bf16-prefix-32k-v1";
+const PROFILE_ERROR: &str = "--inference-profile requires native-bf16-v1, native-bf16-varlen-v1, native-bf16-prefix-32k-v1 or native-bf16-prefix-32k-tile-v1";
 
 pub(super) fn expand(
     arguments: impl IntoIterator<Item = OsString>,
@@ -83,6 +116,7 @@ pub(super) fn expand(
                 Some("native-bf16-v1") => Profile::Page,
                 Some("native-bf16-varlen-v1") => Profile::FixedTile,
                 Some("native-bf16-prefix-32k-v1") => Profile::Prefix32k,
+                Some("native-bf16-prefix-32k-tile-v1") => Profile::Prefix32kTile,
                 _ => return Err(PROFILE_ERROR.into()),
             });
             continue;
@@ -104,11 +138,28 @@ pub(super) fn expand(
     if let Some(profile) =
         selected.filter(|_| !explicit.contains("--help") && !explicit.contains("-h"))
     {
-        let extra = if profile == Profile::Prefix32k {
+        let explicit_context = result
+            .iter()
+            .position(|flag| flag == "--max-sequence-tokens")
+            .and_then(|at| result.get(at + 1))
+            .and_then(|value| value.to_str())
+            .and_then(|value| value.parse::<usize>().ok());
+        let long_context = profile == Profile::FixedTile
+            && explicit_context.is_some_and(|tokens| tokens > 1024 && tokens <= 8192)
+            && !STEP_OPTIONS.iter().any(|flag| explicit.contains(*flag));
+        let extra = if matches!(profile, Profile::Prefix32k | Profile::Prefix32kTile) {
             PREFIX_32K
+        } else if long_context {
+            LONG_CONTEXT_STEPS
         } else {
             &[]
         };
+        if long_context && explicit.insert("--prefill-order".to_owned()) {
+            result.extend([
+                OsString::from("--prefill-order"),
+                OsString::from("shortest-first-v1"),
+            ]);
+        }
         for &(flag, value) in extra.iter().chain(NATIVE_BF16) {
             if explicit.insert(flag.to_owned()) {
                 result.extend([OsString::from(flag), OsString::from(value)]);
@@ -117,11 +168,13 @@ pub(super) fn expand(
         if !explicit.contains("--native-attention-mode") {
             result.extend([
                 OsString::from("--native-attention-mode"),
-                OsString::from(if profile == Profile::FixedTile {
-                    "fixed-tile-unsplit-v1"
-                } else {
-                    "page-v1"
-                }),
+                OsString::from(
+                    if matches!(profile, Profile::FixedTile | Profile::Prefix32kTile) {
+                        "fixed-tile-unsplit-v1"
+                    } else {
+                        "page-v1"
+                    },
+                ),
             ]);
         }
     }
@@ -147,6 +200,69 @@ mod tests {
             assert_eq!(expanded[at + 1], OsString::from(&pair[1]), "{}", pair[0]);
         }
     }
+    #[test]
+    fn long_context_fixed_tile_servers_take_the_measured_step_defaults() {
+        let value = |args: &[OsString], flag: &str| {
+            args.iter()
+                .position(|v| v == flag)
+                .map(|at| args[at + 1].clone())
+        };
+        let long = expand(
+            [
+                "serve",
+                "--inference-profile",
+                "native-bf16-varlen-v1",
+                "--max-sequence-tokens",
+                "8192",
+            ]
+            .map(OsString::from),
+        )
+        .unwrap();
+        assert_eq!(value(&long, "--batch-token-budget"), Some("1024".into()));
+        assert_eq!(
+            value(&long, "--prefill-burst-steady-budget"),
+            Some("512".into())
+        );
+        assert_eq!(
+            value(&long, "--prefill-order"),
+            Some("shortest-first-v1".into())
+        );
+        // The short default and an explicit step choice keep the profile's steps.
+        let short =
+            expand(["serve", "--inference-profile", "native-bf16-varlen-v1"].map(OsString::from))
+                .unwrap();
+        assert_eq!(value(&short, "--batch-token-budget"), Some("256".into()));
+        assert_eq!(value(&short, "--prefill-order"), None);
+        let chosen = expand(
+            [
+                "serve",
+                "--inference-profile",
+                "native-bf16-varlen-v1",
+                "--max-sequence-tokens",
+                "8192",
+                "--batch-token-budget",
+                "512",
+            ]
+            .map(OsString::from),
+        )
+        .unwrap();
+        assert_eq!(value(&chosen, "--prefill-burst-steady-budget"), None);
+        assert_eq!(value(&chosen, "--prefill-order"), None);
+        // 32K and the page profile are unchanged.
+        let page = expand(
+            [
+                "serve",
+                "--inference-profile",
+                "native-bf16-v1",
+                "--max-sequence-tokens",
+                "8192",
+            ]
+            .map(OsString::from),
+        )
+        .unwrap();
+        assert_eq!(value(&page, "--prefill-burst-steady-budget"), None);
+    }
+
     #[test]
     fn profile_leaves_explicit_values_and_duplicates_for_normal_validation() {
         let a = expand(

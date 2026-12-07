@@ -1,0 +1,12 @@
+long14k-c4: 8 requests x 4 runs, outputs MISMATCH {'tile-r1': 6, 'tile-r2': 6} (vs page-r1)
+    page   output_tok_s=74.55  ttft_p50_ms=3130.76  ttft_p95_ms=3164.08  tpot_p50_ms=4.57  itl_p99_ms=26.88  e2e_p50_ms=3422.08
+    tile   output_tok_s=235.55  ttft_p50_ms=784.63  ttft_p95_ms=802.78  tpot_p50_ms=3.89  itl_p99_ms=5.80  e2e_p50_ms=992.39
+long14k: 4 requests x 4 runs, outputs MISMATCH {'tile-r1': 2, 'tile-r2': 2} (vs page-r1)
+    page   output_tok_s=68.34  ttft_p50_ms=788.59  ttft_p95_ms=793.36  tpot_p50_ms=2.83  itl_p99_ms=3.11  e2e_p50_ms=967.46
+    tile   output_tok_s=190.35  ttft_p50_ms=201.49  ttft_p95_ms=202.78  tpot_p50_ms=2.32  itl_p99_ms=2.45  e2e_p50_ms=347.13
+long28k: 4 requests x 4 runs, outputs MISMATCH {'tile-r1': 3, 'tile-r2': 3} (vs page-r1)
+    page   output_tok_s=17.58  ttft_p50_ms=2705.84  ttft_p95_ms=2711.49  tpot_p50_ms=3.98  itl_p99_ms=4.07  e2e_p50_ms=2955.32
+    tile   output_tok_s=58.12  ttft_p50_ms=545.61  ttft_p95_ms=547.03  tpot_p50_ms=2.75  itl_p99_ms=3.20  e2e_p50_ms=719.04
+long7k: 4 requests x 4 runs, outputs MISMATCH {'tile-r1': 2, 'tile-r2': 2} (vs page-r1)
+    page   output_tok_s=108.71  ttft_p50_ms=257.80  ttft_p95_ms=258.55  tpot_p50_ms=2.26  itl_p99_ms=2.57  e2e_p50_ms=398.17
+    tile   output_tok_s=217.33  ttft_p50_ms=84.83  ttft_p95_ms=86.44  tpot_p50_ms=2.13  itl_p99_ms=2.46  e2e_p50_ms=218.69

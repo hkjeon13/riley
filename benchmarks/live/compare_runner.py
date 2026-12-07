@@ -161,6 +161,7 @@ def workload_arguments(text):
         ("rate", None, float), ("burst", None, str), ("shared-prefix-words", 0, int), ("extra", "{}", str),
     ):
         p.add_argument("--" + name, default=default, type=kind)
+    p.add_argument("--request-seeds", action="store_true")
     return vars(p.parse_args(shlex.split(text)))
 
 

@@ -539,6 +539,12 @@ pub struct Scheduler {
     aging_override_last_iteration: bool,
     prefill_plateau: Option<PrefillPlateauPolicy>,
     atomic_prefill_chunks: bool,
+    /// Waiting requests past a KV-blocked head that admission may take.
+    admission_lookahead: usize,
+    /// Prompts with fewer remaining tokens are planned first.
+    prefill_shortest_first: bool,
+    /// A prompt whose next block another prompt is computing waits for it.
+    prefix_wait_inflight: bool,
     prefill_coalescing: Option<PrefillCoalescingPolicy>,
     prefill_burst: Option<PrefillBurstPolicy>,
     prefix_cache: Option<PrefixCache>,
@@ -680,6 +686,9 @@ impl Scheduler {
             aging_override_last_iteration: false,
             prefill_plateau: None,
             atomic_prefill_chunks: false,
+            admission_lookahead: 0,
+            prefill_shortest_first: false,
+            prefix_wait_inflight: false,
             prefill_coalescing: None,
             prefill_burst: None,
             prefix_cache: None,
@@ -714,6 +723,31 @@ impl Scheduler {
     #[must_use]
     pub const fn config(&self) -> &SchedulerConfig {
         &self.config
+    }
+
+    /// Lets admission take up to `lookahead` waiting requests behind a head
+    /// that waits only for KV room, when they fit now. A head that has waited
+    /// ten aging thresholds stops the skipping, so it cannot starve. Zero, the
+    /// default, keeps strict arrival order.
+    pub fn set_admission_lookahead(&mut self, lookahead: usize) {
+        self.admission_lookahead = lookahead;
+    }
+
+    /// Plans prompts with fewer remaining tokens first; prompts that have
+    /// waited an aging threshold go first, in arrival order. Off by default
+    /// (arrival order). Only which prompt runs when changes, never a row's
+    /// arithmetic.
+    pub fn set_prefill_shortest_first(&mut self, enabled: bool) {
+        self.prefill_shortest_first = enabled;
+    }
+
+    /// With the prefix cache, a prompt that has not started waits while
+    /// another prompt is computing the same next block (it then adopts the
+    /// listed block instead of computing a private copy). It stops waiting
+    /// after an aging threshold. Off by default. Outputs do not change: an
+    /// adopted block has the bytes the prompt would have written.
+    pub fn set_prefix_wait_inflight(&mut self, enabled: bool) {
+        self.prefix_wait_inflight = enabled;
     }
 
     /// Installs or clears the prefill plateau policy for later iterations.
@@ -1017,6 +1051,13 @@ impl Scheduler {
         let plan = self.prepare_plan(iteration_id, &candidates, now_ns)?;
         self.advance_iteration_id()?;
         self.aging_override_last_iteration = used_aging_override;
+        if used_aging_override {
+            observe_metric(
+                &mut self.metrics_degraded,
+                self.metrics.record_aging_override(),
+                "aging override",
+            );
+        }
         for record in &mut self.requests {
             if plateau_deferred.contains(&record.request_id) {
                 record.plateau_deferred = true;
@@ -1599,23 +1640,62 @@ impl Scheduler {
         Ok(())
     }
 
+    /// The waiting position admission takes next: the head when it fits,
+    /// otherwise (with a lookahead) the first of the next requests that fits
+    /// while the head waits only for KV room and has not waited too long.
+    fn next_admissible(&self, now_ns: u64) -> SchedulerResult<Option<usize>> {
+        let Some(&head) = self.waiting.front() else {
+            return Ok(None);
+        };
+        let promised = |request_id| {
+            self.record_index(request_id)
+                .map(|index| self.requests[index].promised_kv_blocks)
+                .ok_or(SchedulerError::UnknownRequest { request_id })
+        };
+        if self.can_admit(promised(head)?) {
+            return Ok(Some(0));
+        }
+        if self.admission_lookahead == 0
+            || self.active_sequences >= self.config.max_active_sequences
+        {
+            return Ok(None);
+        }
+        let head_index = self
+            .record_index(head)
+            .ok_or(SchedulerError::UnknownRequest { request_id: head })?;
+        let head_wait = now_ns.saturating_sub(self.requests[head_index].submitted_at_ns);
+        if head_wait >= self.config.aging_threshold_ns.saturating_mul(10) {
+            return Ok(None);
+        }
+        for (position, &request_id) in self
+            .waiting
+            .iter()
+            .enumerate()
+            .skip(1)
+            .take(self.admission_lookahead)
+        {
+            if self.can_admit(promised(request_id)?) {
+                return Ok(Some(position));
+            }
+        }
+        Ok(None)
+    }
+
     fn admit_waiting(&mut self, now_ns: u64) -> SchedulerResult<()> {
         loop {
-            let Some(request_id) = self.waiting.front().copied() else {
+            let Some(position) = self.next_admissible(now_ns)? else {
                 return Ok(());
             };
+            let request_id = self.waiting[position];
             let index = self
                 .record_index(request_id)
                 .ok_or(SchedulerError::UnknownRequest { request_id })?;
             let promised = self.requests[index].promised_kv_blocks;
-            if !self.can_admit(promised) {
-                return Ok(());
-            }
             let maximum = maximum_logical_length(&self.requests[index].descriptor)?;
             let sequence = self.pool.create_sequence(maximum)?;
             let prompt_tokens = self.requests[index].descriptor.prompt_token_ids.len();
             let waited_ns = now_ns.saturating_sub(self.requests[index].submitted_at_ns);
-            let popped = self.waiting.pop_front();
+            let popped = self.waiting.remove(position);
             debug_assert_eq!(popped, Some(request_id));
             self.waiting_prompt_tokens = self
                 .waiting_prompt_tokens
@@ -1784,7 +1864,21 @@ impl Scheduler {
                 | RequestState::Failed => {}
             }
         }
-        prefill.sort_unstable_by_key(|item| (item.ready_since_ns, item.request_id));
+        if self.prefill_shortest_first {
+            // Aged prompts first in arrival order, then the shortest remainder.
+            let threshold = self.config.aging_threshold_ns;
+            prefill.sort_unstable_by_key(|item| {
+                let aged = now_ns.saturating_sub(item.ready_since_ns) >= threshold;
+                (
+                    !aged,
+                    if aged { 0 } else { item.remaining_tokens },
+                    item.ready_since_ns,
+                    item.request_id,
+                )
+            });
+        } else {
+            prefill.sort_unstable_by_key(|item| (item.ready_since_ns, item.request_id));
+        }
         decode.sort_unstable_by_key(|item| (item.ready_since_ns, item.request_id));
 
         let mut selected = Vec::new();
@@ -1818,11 +1912,10 @@ impl Scheduler {
                     field: "aging candidate",
                     reason: "selected prefill request disappeared",
                 })?;
-            let reserved_for_decode = usize::from(budget > 1);
             let usable = if self.atomic_prefill_chunks {
                 budget
             } else {
-                budget.saturating_sub(reserved_for_decode).max(1)
+                aged_prefill_tokens(budget, decode.len())
             };
             let token_count = item
                 .remaining_tokens
@@ -1873,6 +1966,9 @@ impl Scheduler {
             if hold_new_prompts && !item.started {
                 continue;
             }
+            if self.waits_for_inflight_prefix(item, &selected[prefill_start..], now_ns) {
+                continue;
+            }
             let desired = item
                 .remaining_tokens
                 .min(self.config.max_prefill_chunk_tokens);
@@ -1898,6 +1994,51 @@ impl Scheduler {
             )?;
         }
         Ok((selected, aged_request.is_some(), plateau_deferred))
+    }
+
+    /// Whether `item`, a prompt that has not started, should wait this step
+    /// because another prompt (one already prefilling, or one selected
+    /// earlier in this step) is computing its next full prompt block and will
+    /// list it in the prefix cache.
+    fn waits_for_inflight_prefix(
+        &self,
+        item: &ReadyRequest,
+        selected_prefills: &[Candidate],
+        now_ns: u64,
+    ) -> bool {
+        if !self.prefix_wait_inflight
+            || self.prefix_cache.is_none()
+            || item.started
+            || now_ns.saturating_sub(item.ready_since_ns) >= self.config.aging_threshold_ns
+        {
+            return false;
+        }
+        let Some(index) = self.record_index(item.request_id) else {
+            return false;
+        };
+        let record = &self.requests[index];
+        let prompt = &record.descriptor.prompt_token_ids;
+        let end = record.prefill_cursor + KV_BLOCK_SIZE;
+        // The last prompt token always runs, so only blocks before it are shared.
+        if !record.prefix_linked || end > prompt.len().saturating_sub(1) {
+            return false;
+        }
+        let computing = |other: &RequestRecord| {
+            other.request_id != record.request_id
+                && other.prefix_linked
+                && other.prefill_cursor < end
+                && other.descriptor.prompt_token_ids.len() > end
+                && other.descriptor.prompt_token_ids[..end] == prompt[..end]
+        };
+        self.requests
+            .iter()
+            .any(|other| other.state == RequestState::Prefilling && computing(other))
+            || selected_prefills.iter().any(|candidate| {
+                candidate.kind == WorkKind::Prefill
+                    && self
+                        .record_index(candidate.request_id)
+                        .is_some_and(|other| computing(&self.requests[other]))
+            })
     }
 
     /// Trims the tail of the prefill selection when the iteration would end
@@ -2984,6 +3125,24 @@ fn validate_descriptor(
     Ok(maximum)
 }
 
+/// Fraction of the step an aged prompt may claim from decoding rows when they
+/// alone fill the step (one eighth, at least one token).
+const AGED_PREFILL_FLOOR_DIVISOR: usize = 8;
+
+/// Tokens an aged prompt may take ahead of decoding rows in one step.
+///
+/// The aged prompt takes what the decoding rows leave, so every decoding row
+/// still runs whenever the step has room for all of them. Only when decoding
+/// rows alone fill the step does the prompt claim a floor share, and one row
+/// stays reserved for decoding whenever the step has more than one row.
+/// Before this rule the aged prompt took all but one row, so a prompt that
+/// waited behind other prompts stalled every decoding row but one.
+fn aged_prefill_tokens(budget: usize, decode_rows: usize) -> usize {
+    let floor = (budget / AGED_PREFILL_FLOOR_DIVISOR).max(1);
+    let ceiling = budget.saturating_sub(usize::from(budget > 1)).max(1);
+    budget.saturating_sub(decode_rows).max(floor).min(ceiling)
+}
+
 fn maximum_logical_length(descriptor: &RequestDescriptor) -> SchedulerResult<usize> {
     descriptor
         .prompt_token_ids
@@ -3076,6 +3235,25 @@ mod tests {
         IterationOutput, IterationResult, OutputSlot, OverloadPolicy, SchedulerConfig,
         SchedulerError,
     };
+
+    #[test]
+    fn aged_prompt_takes_only_what_decoding_rows_leave() {
+        use super::aged_prefill_tokens;
+        // Room for every decoding row: they all keep their place.
+        assert_eq!(aged_prefill_tokens(256, 8), 248);
+        assert_eq!(aged_prefill_tokens(1024, 32), 992);
+        assert_eq!(aged_prefill_tokens(8, 2), 6);
+        // Decoding rows fill the step: the prompt claims one eighth.
+        assert_eq!(aged_prefill_tokens(256, 256), 32);
+        assert_eq!(aged_prefill_tokens(256, 300), 32);
+        assert_eq!(aged_prefill_tokens(8, 8), 1);
+        // One row stays for decoding whenever the step has more than one.
+        assert_eq!(aged_prefill_tokens(2, 0), 1);
+        assert_eq!(aged_prefill_tokens(256, 0), 255);
+        // A one-row step still lets the aged prompt through.
+        assert_eq!(aged_prefill_tokens(1, 1), 1);
+        assert_eq!(aged_prefill_tokens(1, 0), 1);
+    }
 
     #[test]
     fn atomic_prefill_defers_residual_budget_without_losing_decode_progress() {

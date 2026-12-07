@@ -35,6 +35,10 @@ struct RowBatch {
   const uint32_t* row_kinds;
 };
 
+// Most rows one plan covers (one planner CTA, two rows per thread above
+// 1,024 rows).
+constexpr uint64_t kMaxPlannedRows = 2048;
+
 // Bytes of planner workspace (and KV-chunk partial states, see
 // RILEY_NATIVE_FLASHINFER_KV_CHUNK) for `output_rows` rows, `page_capacity`
 // pages per row and the head geometry.

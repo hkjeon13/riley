@@ -485,6 +485,166 @@ fn flashinfer_rows_are_batch_invariant_and_close_to_the_page_path() -> TestResul
     Ok(())
 }
 
+/// The KV pools of `SEQUENCES` sequences of `pages_per_sequence` pages, with
+/// patterned or seeded random keys and values.
+fn make_pools(
+    context: &CudaContext,
+    stream: &mut CudaStream,
+    staging: &mut CudaPinnedHostBuffer,
+    heads: Heads,
+    pages_per_sequence: usize,
+    page_capacity: usize,
+    random_seed: Option<u64>,
+) -> TestResult<Pools> {
+    let physical_blocks = SEQUENCES * pages_per_sequence;
+    let pool_elements = physical_blocks * heads.key_value * PAGE_SIZE * heads.head;
+    let sequence_block_offsets: Vec<u32> = (0..=SEQUENCES)
+        .map(|sequence| {
+            u32::try_from(sequence * pages_per_sequence).expect("fixture dimensions fit")
+        })
+        .collect();
+    let block_ids: Vec<u32> = (0..physical_blocks)
+        .map(|block| {
+            u32::try_from((block * 29 + 5) % physical_blocks).expect("fixture dimensions fit")
+        })
+        .collect();
+    let valid_tokens =
+        vec![u16::try_from(PAGE_SIZE).expect("fixture dimensions fit"); physical_blocks];
+    Ok(Pools {
+        heads,
+        random_seed,
+        random_scale: 4.0,
+        graph: false,
+        pages_per_sequence,
+        page_capacity,
+        key_pool: upload(
+            context,
+            stream,
+            staging,
+            &random_seed.map_or_else(
+                || pattern(pool_elements, 5, 3, 31, 10.0),
+                |seed| random_pattern(pool_elements, seed, 4.0),
+            ),
+        )?,
+        value_pool: upload(
+            context,
+            stream,
+            staging,
+            &random_seed.map_or_else(
+                || pattern(pool_elements, 13, 9, 37, 24.0),
+                |seed| random_pattern(pool_elements, seed ^ 0xd1b5_4a32_d192_ed03, 2.0),
+            ),
+        )?,
+        offsets: upload(
+            context,
+            stream,
+            staging,
+            &encode_u32(&sequence_block_offsets),
+        )?,
+        ids: upload(context, stream, staging, &encode_u32(&block_ids))?,
+        valid: upload(
+            context,
+            stream,
+            staging,
+            &valid_tokens
+                .iter()
+                .flat_map(|value| value.to_ne_bytes())
+                .collect::<Vec<u8>>(),
+        )?,
+        sequence_block_offsets,
+        block_ids,
+        valid_tokens,
+    })
+}
+
+/// Steps above 1,024 rows take the planner that gives each thread two rows;
+/// every row must keep the bytes it gets in steps the one-row-per-thread
+/// planner plans.
+fn check_wide_plan(runtime: &CudaRuntime, heads: Heads) -> TestResult {
+    let context = runtime.device(0)?.create_context()?;
+    let mut stream = context.create_stream()?;
+    let mut staging = context.allocate_pinned_host_buffer(256 << 20)?;
+    let pools = make_pools(
+        &context,
+        &mut stream,
+        &mut staging,
+        heads,
+        80,
+        80,
+        Some(0x2545_f491_4f6c_dd1d),
+    )?;
+    let prompt = |sequence: u32, positions: std::ops::Range<u32>| -> Vec<(Row, u32)> {
+        positions
+            .map(|position| (Row { sequence, position }, 1))
+            .collect()
+    };
+    // Four requests, 2,000 rows: the wide step, then the same rows in steps
+    // of at most 1,024 rows.
+    let parts = [
+        prompt(0, 0..700),
+        prompt(1, 100..700),
+        prompt(2, 0..500),
+        prompt(3, 1000..1200),
+    ];
+    let wide: Vec<(Row, u32)> = parts.concat();
+    assert!(wide.len() > 1024 && wide.len() + PADDING_ROWS <= 2048);
+    set_native_d128_attention_flashinfer(1);
+    let (wide_rows, padding) = run_kinds(&context, &mut stream, &mut staging, &pools, &wide, true)?;
+    assert!(
+        padding.iter().flatten().all(|byte| *byte == 0),
+        "padding rows must be zeros"
+    );
+    let (first, _) = run_kinds(
+        &context,
+        &mut stream,
+        &mut staging,
+        &pools,
+        &[&parts[0][..], &parts[3][..]].concat(),
+        true,
+    )?;
+    let (second, _) = run_kinds(
+        &context,
+        &mut stream,
+        &mut staging,
+        &pools,
+        &[&parts[1][..], &parts[2][..]].concat(),
+        true,
+    )?;
+    let mut narrow = first;
+    narrow.extend(second);
+    assert_eq!(narrow.len(), wide_rows.len());
+    for (row, bytes) in &wide_rows {
+        assert!(
+            bytes
+                .chunks_exact(2)
+                .all(|pair| !bf16_value(u16::from_ne_bytes([pair[0], pair[1]])).is_nan()),
+            "{row:?} is NaN"
+        );
+        assert_eq!(
+            Some(bytes),
+            narrow.get(row),
+            "{row:?} differs in the wide step"
+        );
+    }
+    set_native_d128_attention_flashinfer(0);
+    Ok(())
+}
+
+#[test]
+#[ignore = "remote GPU"]
+fn wide_steps_keep_every_rows_bytes() -> TestResult {
+    let runtime = CudaRuntime::initialize()?;
+    for chunk in [0, 512] {
+        set_native_flashinfer_kv_chunk(chunk);
+        for heads in [GEOMETRIES[0], GEOMETRIES[2], GEOMETRIES[12]] {
+            check_wide_plan(&runtime, heads)?;
+        }
+        println!("wide kv_chunk={chunk} done");
+    }
+    set_native_flashinfer_kv_chunk(0);
+    Ok(())
+}
+
 /// Runs `rows` with their kinds and returns each row's bytes by address and
 /// the padding rows.
 fn run_kinds(
@@ -527,65 +687,15 @@ fn check_geometry(
     let mut stream = context.create_stream()?;
     let mut staging = context.allocate_pinned_host_buffer(128 << 20)?;
 
-    let physical_blocks = SEQUENCES * pages_per_sequence;
-    let pool_elements = physical_blocks * heads.key_value * PAGE_SIZE * heads.head;
-    let sequence_block_offsets: Vec<u32> = (0..=SEQUENCES)
-        .map(|sequence| {
-            u32::try_from(sequence * pages_per_sequence).expect("fixture dimensions fit")
-        })
-        .collect();
-    let block_ids: Vec<u32> = (0..physical_blocks)
-        .map(|block| {
-            u32::try_from((block * 29 + 5) % physical_blocks).expect("fixture dimensions fit")
-        })
-        .collect();
-    let valid_tokens =
-        vec![u16::try_from(PAGE_SIZE).expect("fixture dimensions fit"); physical_blocks];
-    let mut pools = Pools {
+    let mut pools = make_pools(
+        &context,
+        &mut stream,
+        &mut staging,
         heads,
-        random_seed,
-        random_scale: 4.0,
-        graph: false,
         pages_per_sequence,
         page_capacity,
-        key_pool: upload(
-            &context,
-            &mut stream,
-            &mut staging,
-            &random_seed.map_or_else(
-                || pattern(pool_elements, 5, 3, 31, 10.0),
-                |seed| random_pattern(pool_elements, seed, 4.0),
-            ),
-        )?,
-        value_pool: upload(
-            &context,
-            &mut stream,
-            &mut staging,
-            &random_seed.map_or_else(
-                || pattern(pool_elements, 13, 9, 37, 24.0),
-                |seed| random_pattern(pool_elements, seed ^ 0xd1b5_4a32_d192_ed03, 2.0),
-            ),
-        )?,
-        offsets: upload(
-            &context,
-            &mut stream,
-            &mut staging,
-            &encode_u32(&sequence_block_offsets),
-        )?,
-        ids: upload(&context, &mut stream, &mut staging, &encode_u32(&block_ids))?,
-        valid: upload(
-            &context,
-            &mut stream,
-            &mut staging,
-            &valid_tokens
-                .iter()
-                .flat_map(|value| value.to_ne_bytes())
-                .collect::<Vec<u8>>(),
-        )?,
-        sequence_block_offsets,
-        block_ids,
-        valid_tokens,
-    };
+        random_seed,
+    )?;
 
     let last = u32::try_from(pages_per_sequence * PAGE_SIZE - 1).expect("fixture dimensions fit");
     let prompt = |sequence: u32, positions: std::ops::RangeInclusive<u32>| -> Vec<(Row, u32)> {

@@ -4647,13 +4647,13 @@ void native_bf16_prefill_mma_direct_kernel(
 // keeps the D128 stride for either head size, so a 64-wide head fills
 // `[m, l, n[64]]` of its slot and the workspace layout does not change.
 template <uint32_t kHead>
-__global__ __launch_bounds__(kWarpSize)
-void native_bf16_ragged_paged_split_gqa_d128_tensor_core_partial_state_kernel(
+__device__ __forceinline__ void tensor_core_partial_state_page(
     const __nv_bfloat16* query, const __nv_bfloat16* key_pool,
     const __nv_bfloat16* value_pool, float* partial_states,
-    DeviceBatch batch, uint64_t partial_state_capacity, float scale,
+    const DeviceBatch& batch, uint64_t partial_state_capacity, float scale,
     D128Heads heads, const uint32_t* row_kinds,
-    const uint32_t* generated_rows) {
+    const uint32_t* generated_rows, uint64_t logical_block,
+    uint64_t key_value_head, uint64_t row) {
   constexpr uint32_t kSteps = kHead / 16;
   // Query heads of one KV head, at most the eight columns of the MMA. Columns
   // at or beyond the group are computed on a zero query and never stored.
@@ -4662,12 +4662,9 @@ void native_bf16_ragged_paged_split_gqa_d128_tensor_core_partial_state_kernel(
   const uint32_t lane = threadIdx.x;
   const uint32_t group = lane / 4;
   const uint32_t pair = lane % 4;
-  const uint64_t logical_block = blockIdx.x;
-  const uint64_t key_value_head = blockIdx.y;
   // With a generated-row list (`[count, rows...]`) the grid's third axis
   // indexes that list instead of the dense rows, so a step that also holds a
   // prompt chunk launches no blocks for the chunk's rows.
-  uint64_t row = blockIdx.z;
   // Every exit before the shuffles below is uniform across the warp.
   if (generated_rows != nullptr) {
     if (row >= generated_rows[0]) {
@@ -4868,6 +4865,51 @@ void native_bf16_ragged_paged_split_gqa_d128_tensor_core_partial_state_kernel(
       state1[2 + 16 * step + group + 8] = numerator[step][3];
     }
   }
+}
+
+// One warp per (page, KV head, row) state as above. The grid's first axis
+// strides over the `launch_extent` pages, so a recorded step whose extent is
+// the whole per-row capacity launches at most the CTAs that fill the GPU
+// instead of one per possible page. Each page's state is computed and stored
+// on its own, so the bytes do not depend on the grid.
+template <uint32_t kHead>
+__global__ __launch_bounds__(kWarpSize)
+void native_bf16_ragged_paged_split_gqa_d128_tensor_core_partial_state_kernel(
+    const __nv_bfloat16* query, const __nv_bfloat16* key_pool,
+    const __nv_bfloat16* value_pool, float* partial_states,
+    DeviceBatch batch, uint64_t partial_state_capacity, float scale,
+    D128Heads heads, const uint32_t* row_kinds,
+    const uint32_t* generated_rows, uint64_t launch_extent) {
+  for (uint64_t page = blockIdx.x; page < launch_extent; page += gridDim.x) {
+    tensor_core_partial_state_page<kHead>(
+        query, key_pool, value_pool, partial_states, batch,
+        partial_state_capacity, scale, heads, row_kinds, generated_rows, page,
+        blockIdx.y, blockIdx.z);
+  }
+}
+
+// Pages per (KV head, row) of the tensor-core producer's grid: enough CTAs to
+// fill the GPU about sixteen times over, never more than the extent. The
+// remaining pages are strided over inside the kernel.
+uint64_t tensor_core_producer_page_grid(uint64_t launch_extent,
+                                        uint64_t key_value_heads, uint64_t rows) {
+  static const uint64_t target = [] {
+    int device = 0;
+    int sms = 0;
+    if (cudaGetDevice(&device) != cudaSuccess ||
+        cudaDeviceGetAttribute(&sms, cudaDevAttrMultiProcessorCount, device) !=
+            cudaSuccess ||
+        sms <= 0) {
+      return uint64_t{0};
+    }
+    return static_cast<uint64_t>(sms) * 16;
+  }();
+  const uint64_t lanes = key_value_heads * (rows == 0 ? 1 : rows);
+  if (target == 0 || launch_extent == 0) {
+    return launch_extent;
+  }
+  const uint64_t pages = (target + lanes - 1) / lanes;
+  return pages < launch_extent ? pages : launch_extent;
 }
 
 // Shared-KV launch geometry for the D128 partial-state producer. One CTA owns
@@ -6529,7 +6571,7 @@ riley_cuda_native_bf16_ragged_paged_split_gqa_d128_two_stage_v3_execute(
   // prompt producer and merge) for head size 64 or 128 when its planner
   // workspace fits the partial-state workspace, which it reuses.
   const bool flashinfer_attention =
-      flashinfer_requested && params->output_row_count <= 1024 &&
+      flashinfer_requested && params->output_row_count <= riley_fi::kMaxPlannedRows &&
       riley_fi::workspace_bytes(params->output_row_count,
                                 params->partial_state_capacity,
                                 static_cast<uint32_t>(params->query_head_count),
@@ -6542,7 +6584,7 @@ riley_cuda_native_bf16_ragged_paged_split_gqa_d128_two_stage_v3_execute(
     return validation_error(
         error, RILEY_CUDA_STATUS_NOT_SUPPORTED,
         RILEY_CUDA_ERROR_STAGE_VALIDATION, kOperation,
-        "fixed-tile attention cannot plan this step: more than 1,024 rows or a planner workspace larger than the partial-state workspace");
+        "fixed-tile attention cannot plan this step: more than 2,048 rows or a planner workspace larger than the partial-state workspace");
   }
   const bool segment_decode =
       native_d128_decode_segment_mode_setting().load(
@@ -6703,7 +6745,8 @@ riley_cuda_native_bf16_ragged_paged_split_gqa_d128_two_stage_v3_execute(
               ? generated_row_capacity
               : launch_rows;
       const dim3 tensor_core_grid(
-          static_cast<uint32_t>(launch_extent),
+          static_cast<uint32_t>(tensor_core_producer_page_grid(
+              launch_extent, params->key_value_head_count, tensor_core_rows)),
           static_cast<uint32_t>(params->key_value_head_count),
           static_cast<uint32_t>(tensor_core_rows));
       if (segment_decode) {
@@ -6731,7 +6774,7 @@ riley_cuda_native_bf16_ragged_paged_split_gqa_d128_two_stage_v3_execute(
             reinterpret_cast<float*>(partial_states.data),
             device_batch(params->batch, batch),
             params->partial_state_capacity, params->scale, heads,
-            row_kinds, generated_rows);
+            row_kinds, generated_rows, launch_extent);
       } else {
         native_bf16_ragged_paged_split_gqa_d128_tensor_core_partial_state_kernel<
             128><<<tensor_core_grid, kWarpSize, 0, stream->stream>>>(
@@ -6741,7 +6784,7 @@ riley_cuda_native_bf16_ragged_paged_split_gqa_d128_two_stage_v3_execute(
             reinterpret_cast<float*>(partial_states.data),
             device_batch(params->batch, batch),
             params->partial_state_capacity, params->scale, heads,
-            row_kinds, generated_rows);
+            row_kinds, generated_rows, launch_extent);
       }
       if (row_kinds != nullptr) {
         status = launch_status(error, kOperation);
@@ -7759,6 +7802,213 @@ extern "C" RileyCudaStatus riley_cuda_bf16_logprob_summary_execute(
   bf16_logprob_summary_kernel<<<blocks,kLogprobThreads,0,stream->stream>>>(
    reinterpret_cast<const __nv_bfloat16*>(spans[0].data),reinterpret_cast<const uint32_t*>(spans[1].data),
    reinterpret_cast<uint32_t*>(spans[2].data),row_count,vocabulary_size,addressable,top_count);
+  status=launch_status(error,op);
+ }
+ return complete_execution(&uses,&scope,stream,status,launched,error,op);
+}
+
+constexpr uint32_t kSampleThreads = 1024;
+constexpr uint32_t kSampleRecordWords = 4;
+
+// A key whose ascending order is the BF16 value's ascending order; both zeros
+// share a key.
+__device__ __forceinline__ uint32_t sample_bf16_key(uint16_t bits) {
+  if (bits == 0x8000u) bits = 0;
+  return (bits & 0x8000u) ? static_cast<uint32_t>(static_cast<uint16_t>(~bits))
+                          : static_cast<uint32_t>(bits | 0x8000u);
+}
+
+// Deterministic block sum: strided per-thread order, xor warp tree, then the
+// warps in order. Every thread returns the total.
+__device__ __forceinline__ float sample_block_sum(float value, float* warp_values, float* shared) {
+  constexpr uint32_t kWarps = kSampleThreads / kWarpSize;
+  const uint32_t lane = threadIdx.x % kWarpSize;
+  const uint32_t warp = threadIdx.x / kWarpSize;
+  for (uint32_t offset = kWarpSize / 2; offset != 0; offset /= 2) {
+    value += __shfl_xor_sync(0xffffffffu, value, offset);
+  }
+  if (lane == 0) warp_values[warp] = value;
+  __syncthreads();
+  if (threadIdx.x == 0) {
+    float total = 0.0f;
+    for (uint32_t index = 0; index < kWarps; ++index) total += warp_values[index];
+    *shared = total;
+  }
+  __syncthreads();
+  const float total = *shared;
+  __syncthreads();
+  return total;
+}
+
+// Mass of the columns whose key is at least `min_key`: sum of
+// exp(logit * inverse_temperature - maximum).
+__device__ __forceinline__ float sample_mass(const uint16_t* row, uint64_t addressable,
+                                             float inverse_temperature, float maximum,
+                                             uint32_t min_key, float* warp_values, float* shared) {
+  float sum = 0.0f;
+  for (uint64_t column = threadIdx.x; column < addressable; column += blockDim.x) {
+    const uint16_t bits = row[column];
+    if (sample_bf16_key(bits) >= min_key) {
+      sum += __expf(__bfloat162float(__ushort_as_bfloat16(bits)) * inverse_temperature - maximum);
+    }
+  }
+  return sample_block_sum(sum, warp_values, shared);
+}
+
+// One block per record [logit_row, uniform_word, inverse_temperature bits,
+// top_p bits]; word 0 is overwritten with the selected token (UINT32_MAX for
+// an invalid record). Temperature scaling, a top-p cut at whole BF16 values
+// (the smallest set of values, highest first, whose mass reaches top_p), and
+// one categorical draw that walks token IDs in ascending order, as the host
+// sampler does. Every reduction runs in a fixed order inside the row, so the
+// choice does not depend on the other rows.
+__global__ __launch_bounds__(kSampleThreads) void bf16_sample_kernel(
+    const __nv_bfloat16* logits, uint32_t* records, uint64_t record_count,
+    uint64_t logit_row_count, uint64_t vocabulary_size, uint64_t addressable) {
+  constexpr uint32_t kWarps = kSampleThreads / kWarpSize;
+  __shared__ float warp_values[kWarps];
+  __shared__ float shared_value;
+  __shared__ uint32_t shared_token;
+  __shared__ uint32_t shared_last;
+  __shared__ float warp_prefix[kWarps];
+  const uint32_t lane = threadIdx.x % kWarpSize;
+  const uint32_t warp = threadIdx.x / kWarpSize;
+  for (uint64_t record = blockIdx.x; record < record_count; record += gridDim.x) {
+    uint32_t* words = records + record * kSampleRecordWords;
+    const uint32_t row_index = words[0];
+    const uint32_t uniform_word = words[1];
+    const float inverse_temperature = __uint_as_float(words[2]);
+    const float top_p = __uint_as_float(words[3]);
+    __syncthreads();
+    if (row_index >= logit_row_count || !(inverse_temperature > 0.0f) ||
+        !isfinite(inverse_temperature) || !(top_p > 0.0f)) {
+      if (threadIdx.x == 0) words[0] = UINT32_MAX;
+      __syncthreads();
+      continue;
+    }
+    const uint16_t* row = reinterpret_cast<const uint16_t*>(logits + row_index * vocabulary_size);
+
+    float maximum = -CUDART_INF_F;
+    for (uint64_t column = threadIdx.x; column < addressable; column += blockDim.x) {
+      maximum = fmaxf(maximum, __bfloat162float(__ushort_as_bfloat16(row[column])) * inverse_temperature);
+    }
+    for (uint32_t offset = kWarpSize / 2; offset != 0; offset /= 2) {
+      maximum = fmaxf(maximum, __shfl_xor_sync(0xffffffffu, maximum, offset));
+    }
+    if (lane == 0) warp_values[warp] = maximum;
+    __syncthreads();
+    if (threadIdx.x == 0) {
+      float block_maximum = warp_values[0];
+      for (uint32_t index = 1; index < kWarps; ++index) block_maximum = fmaxf(block_maximum, warp_values[index]);
+      shared_value = block_maximum;
+    }
+    __syncthreads();
+    maximum = shared_value;
+    __syncthreads();
+
+    // The cut: the largest key whose mass still reaches top_p of the total.
+    float kept = sample_mass(row, addressable, inverse_temperature, maximum, 0, warp_values, &shared_value);
+    uint32_t min_key = 0;
+    if (top_p < 1.0f) {
+      const float wanted = top_p * kept;
+      uint32_t low = 0;
+      uint32_t high = 0x10000u;
+      while (high - low > 1) {
+        const uint32_t middle = low + (high - low) / 2;
+        const float mass = sample_mass(row, addressable, inverse_temperature, maximum, middle,
+                                       warp_values, &shared_value);
+        if (mass >= wanted) {
+          low = middle;
+          kept = mass;
+        } else {
+          high = middle;
+        }
+      }
+      min_key = low;
+    }
+
+    const float target = (static_cast<float>(uniform_word) + 0.5f) * 2.3283064365386963e-10f * kept;
+    if (threadIdx.x == 0) {
+      shared_token = UINT32_MAX;
+      shared_last = 0;
+    }
+    __syncthreads();
+    float running = 0.0f;
+    for (uint64_t base = 0; base < addressable; base += blockDim.x) {
+      const uint64_t column = base + threadIdx.x;
+      float term = 0.0f;
+      if (column < addressable) {
+        const uint16_t bits = row[column];
+        if (sample_bf16_key(bits) >= min_key) {
+          term = __expf(__bfloat162float(__ushort_as_bfloat16(bits)) * inverse_temperature - maximum);
+          atomicMax(&shared_last, static_cast<uint32_t>(column));
+        }
+      }
+      float inclusive = term;
+      for (uint32_t offset = 1; offset < kWarpSize; offset *= 2) {
+        const float other = __shfl_up_sync(0xffffffffu, inclusive, offset);
+        if (lane >= offset) inclusive += other;
+      }
+      if (lane == kWarpSize - 1) warp_prefix[warp] = inclusive;
+      __syncthreads();
+      if (threadIdx.x == 0) {
+        float sum = 0.0f;
+        for (uint32_t index = 0; index < kWarps; ++index) {
+          const float total = warp_prefix[index];
+          warp_prefix[index] = sum;
+          sum += total;
+        }
+        shared_value = sum;
+      }
+      __syncthreads();
+      inclusive += warp_prefix[warp];
+      if (term > 0.0f && running + inclusive > target) {
+        atomicMin(&shared_token, static_cast<uint32_t>(column));
+      }
+      running += shared_value;
+      __syncthreads();
+      if (shared_token != UINT32_MAX) break;
+    }
+    __syncthreads();
+    if (threadIdx.x == 0) words[0] = shared_token != UINT32_MAX ? shared_token : shared_last;
+    __syncthreads();
+  }
+}
+
+// logits is BF16 [logit_row_count, vocabulary_size]; records is U32
+// [record_count, 4] as documented on bf16_sample_kernel and is rewritten in
+// place. Only the first `addressable` columns can be selected. Not recordable
+// in a step capture.
+extern "C" RileyCudaStatus riley_cuda_bf16_sample_execute(
+ RileyCudaBufferSpan logits_span,RileyCudaBufferSpan records_span,
+ uint64_t record_count,uint64_t logit_row_count,uint64_t vocabulary_size,uint64_t addressable,
+ RileyCudaStream* stream,RileyCudaErrorInfo* error) noexcept {
+ constexpr const char* op="execute BF16 GPU sampling";clear_error(error);
+ if(vocabulary_size==0||vocabulary_size>UINT32_MAX||addressable==0||addressable>vocabulary_size)
+   return validation_error(error,RILEY_CUDA_STATUS_INVALID_ARGUMENT,RILEY_CUDA_ERROR_STAGE_VALIDATION,op,"invalid sampling shape");
+ if(logits_span.dtype!=RILEY_CUDA_DTYPE_BF16||records_span.dtype!=RILEY_CUDA_DTYPE_U32)
+   return validation_error(error,RILEY_CUDA_STATUS_INVALID_ARGUMENT,RILEY_CUDA_ERROR_STAGE_VALIDATION,op,"requires BF16 logits and U32 records");
+ uint64_t logit_elements=0;
+ if(!checked_multiply(logit_row_count,vocabulary_size,&logit_elements)||logit_elements>UINT64_MAX/2||record_count>UINT64_MAX/(4*kSampleRecordWords))
+   return validation_error(error,RILEY_CUDA_STATUS_OUT_OF_RANGE,RILEY_CUDA_ERROR_STAGE_VALIDATION,op,"sampling shape overflows uint64_t");
+ ResolvedSpan spans[2]{};
+ RileyCudaStatus status=resolve_span(logits_span,RILEY_CUDA_DTYPE_BF16,logit_elements*2,&spans[0],error,op);
+ if(status==RILEY_CUDA_STATUS_SUCCESS)status=resolve_span(records_span,RILEY_CUDA_DTYPE_U32,record_count*4*kSampleRecordWords,&spans[1],error,op);
+ if(status==RILEY_CUDA_STATUS_SUCCESS)status=reject_overlap(spans[1],spans[0],false,error,op);
+ if(status==RILEY_CUDA_STATUS_SUCCESS)status=validate_contexts(stream,spans,2,error,op);
+ if(status!=RILEY_CUDA_STATUS_SUCCESS)return status;
+ if(riley_cuda_internal::thread_has_active_step_capture())return validation_error(error,RILEY_CUDA_STATUS_NOT_SUPPORTED,RILEY_CUDA_ERROR_STAGE_VALIDATION,op,"GPU sampling is not recorded in step captures");
+ ExclusiveUses uses(stream);for(auto& span:spans)if(!uses.add(span.buffer))return internal_error(error,RILEY_CUDA_ERROR_STAGE_VALIDATION,op,"buffer set overflow");
+ status=uses.acquire(error,op);if(status!=RILEY_CUDA_STATUS_SUCCESS)return status;
+ if(record_count==0)return uses.release_completed()?RILEY_CUDA_STATUS_SUCCESS:internal_error(error,RILEY_CUDA_ERROR_STAGE_VALIDATION,op,"exclusive-use accounting was corrupted");
+ CurrentContext scope(stream->owner);bool launched=false;status=scope.enter(error,RILEY_CUDA_ERROR_STAGE_LAUNCH,op);
+ if(status==RILEY_CUDA_STATUS_SUCCESS)status=prior_launch_status(error,op);
+ if(status==RILEY_CUDA_STATUS_SUCCESS){
+  launched=true;
+  const uint32_t blocks=static_cast<uint32_t>(record_count<kMaximumBlocks?record_count:kMaximumBlocks);
+  bf16_sample_kernel<<<blocks,kSampleThreads,0,stream->stream>>>(
+   reinterpret_cast<const __nv_bfloat16*>(spans[0].data),reinterpret_cast<uint32_t*>(spans[1].data),
+   record_count,logit_row_count,vocabulary_size,addressable);
   status=launch_status(error,op);
  }
  return complete_execution(&uses,&scope,stream,status,launched,error,op);
