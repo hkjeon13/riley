@@ -19,13 +19,15 @@
   - [x] 사전 분석(2026-12-07): FlashInfer의 `get_num_mma_q`는 64 타일 1, 128 타일 2이고 warp 배치(Q 4, KV 1)는 같다. 행 산술이 같으려면 KV 타일(`kNumMmaKv`)을 64 타일 값으로 고정해야 한다. 지금 선택식 `min(smem 여유, 8 / kNumMmaQ)`대로면 128 타일에서 값이 줄어(4090 기준 head 64: 8 → 4, head 128: 4 → 2) 바이트가 바뀐다. 고정하면 CTA당 shared memory가 늘어 head 128 모델은 SM당 1 CTA가 된다. smem 예산이 A100(164 KB)과 4090(100 KB)에서 달라 4090 결과를 옮길 수 없으므로 A100에서 실험한다
   - [x] `kNumMmaKv` 고정 변형: 컴파일 시 `RILEY_FI_CTA_TILE_Q=128`(기본 64)이면 KV 타일을 64 타일의 선택으로 고정한다(레지스터 규칙 NUM_MMA_Q × (8·D_VO + 8·KV) < 256을 head 64·128 모두 만족) — [fi_attention.cu](../../kernels/src/fi_attention.cu). 기본 빌드의 선택식은 바뀌지 않는다
   - [x] (GPU, 4090, 0.5B, 64 ↔ 128 교대 4회) **가설 확인: 5셀(rag-c1, rag6k-c1, rag-c8, reason-c8, closed-c8) 출력 모두 바이트 동일**. Q 타일 크기는 출력 바이트를 바꾸지 않는 매개변수다. 속도는 4090·0.5B에서 128이 느렸다: decode TPOT 1.89 → 2.06 ms(+9 %), rag-c1 TTFT 31.9 → 32.7 ms, reason-c8 처리량 −11 %. GPU 테스트에서 128 빌드의 "full grid = strided" 비교가 실패한 것은 FlashInfer 자체 디스패처(테스트 전용 경로)가 128 타일에서 다른 KV 타일을 골랐기 때문이고, wide-step 바이트 테스트는 통과했다. 증거: `evidence/ab12-tile`
-  - [ ] 다음: prompt 작업 항목만 128, decode 항목은 64인 혼합 계획(두 커널 인스턴스, 플래너가 항목별 타일 기록). A100·head 128·긴 prompt에서 측정
+  - [~] 혼합 계획(prompt 항목 128, decode 64): 전제는 "128 타일이 prompt에서 빠르다"인데 4090·0.5B에서는 prompt 셀(rag-c1 +2.6 %, rag6k-c1 +1.3 %)도 128이 느렸다. 이 하드웨어에서는 이득이 없어 구현하지 않는다. A100·head 128·긴 prompt에서 전제를 먼저 확인한다 — **A100 보류**
   - [ ] (GPU) `flashinfer_attention_gpu` 불변성 케이스 바이트 비교
 - 3.3 FA2/FA3 계열 커널 (B)
-  - [ ] 사용자 결정 D3 기준 확정 후 착수
+  - [~] 사용자 결정 D3 기준 확정 후 착수 — **출력 변경 항목 전부 보류(2026-12-07 사용자)**
 - 3.4 Qwen3 split-K 재anchor (B)
-  - [ ] 3.1·3.2 측정 후 사용자 결정 D1
+  - [~] 3.1·3.2 측정 후 사용자 결정 D1 — **보류(2026-12-07 사용자)**. 대상 모델(Qwen3)도 4090 호스트에 없다
 - 3.5 GEMM epilogue 융합
+  - [x] 분석(2026-12-07): 지금 경로는 GEMM 출력을 BF16으로 한 번 반올림한 뒤 residual을 더해 다시 반올림한다(두 번). cuBLASLt `beta·C` epilogue는 FP32에서 `A·B + C`를 더해 한 번만 반올림한다. 반올림 횟수가 달라 일반적으로 바이트가 다르므로 B 항목이다 → **출력 변경 항목 보류(2026-12-07 사용자)**
+  - [~] 우선순위 낮음: decode nsys(4090)에서 norm·residual·SiLU·RoPE 합이 스텝의 약 12 %(≈230 µs)이고 이미 vLLM 수준 커널이다. 융합 이득 상한이 작고, epilogue 반올림이 다르면 B가 된다. Phase 3의 GEMM 효율 문제가 정리된 뒤 본다
   - [ ] (GPU) cuBLASLt epilogue 반올림 동일성 조사
 
 ## 목적

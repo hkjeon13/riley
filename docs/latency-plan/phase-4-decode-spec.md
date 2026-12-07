@@ -17,16 +17,18 @@
   - [x] (GPU, 4090, 0.5B, 32K page 프로파일, 교대 4회, 4셀 출력 동일) short-c8 3,619 → 4,100 tok/s, TPOT 2.13 → 1.87 ms, ITL p99 2.73 → 2.15 ms; short-c1 TTFT 3.18 → 2.84 ms; long7k TTFT 257 → 248 ms; long14k-c4 거의 같음. 32K 서버의 짧은 요청이 층마다 2,048 × head × 행 개의 빈 CTA를 띄우던 비용이 사라졌다. 증거: `evidence/ab11-page`
   - [ ] (GPU) segment decode 측정
 - 4.3 skinny GEMM
+  - [~] 구현은 **보류(B, 2026-12-07 사용자)**. 측정만 진행:
   - [x] (GPU, 4090, Qwen2.5-0.5B, greedy 8동시, nsys, decode 스텝 1,173개) 스텝당 GPU 1.86 ms: cutlass 64×64 split-K GEMM 층당 3개(평균 11.0 µs) 792 µs(42 %), ampere 128×64 GEMM 층당 1개(13.3 µs) 320 µs(17 %), LM head 303 µs(272 MB, ≈900 GB/s, 피크의 약 89 %), split-K reduce 94 µs(5 %), attention 144 µs(8 %), 나머지 ≈230 µs. 층 GEMM은 층당 가중치 29.8 MB를 ≈50 µs에 읽어 4090 대역폭의 약 60 %다. 1–2 MB짜리 q/k/v·o projection이 지연 시간에 묶여 개당 11 µs가 걸린다. 모든 GEMM이 피크 대역폭이면 ≈0.98 ms이므로, 작은 모델 TPOT의 개선 여지는 스텝당 0.3–0.5 ms(최대 약 20 %)다. 큰 모델은 projection이 커서 피크에 더 가깝다. 증거: `evidence/prof/kern-c8_cuda_gpu_kern_sum.csv`
   - [ ] (GPU, A100) 8B·14B에서 같은 측정 → B 항목 착수 여부 결정 (D3)
 - 4.4 prompt-lookup speculative
+  - [~] **별도 세션으로 분리(2026-12-07, 사용자 결정)**: 세션 카드 "Prompt-lookup speculative decoding (4.4)"
   - [x] 통합 지점 조사(2026-12-07): `WorkItem`은 decode면 토큰 하나, 출력 슬롯 하나만 허용한다([plan.rs](../../crates/riley-scheduler/src/plan.rs) `WorkItem::new`). 필요한 변경: (1) "검증" work kind 또는 decode 항목의 다중 입력·다중 출력 슬롯, (2) executor의 `output_token_indices`에 항목당 k+1 행, (3) 커밋에서 수락 길이만큼 토큰을 받고 나머지 위치의 KV를 무효화(블록 `valid_tokens` 축소), (4) 검증 행의 row kind를 생성 행으로 표시(2-KV-head 모델의 chunk 256), (5) 수락 전 블록을 prefix cache에 게시하지 않기. 스케줄러·executor·엔진·커널 메타데이터에 걸친 여러 날 작업이다
   - [ ] 설계 문서 (검증 행 = 생성 행 종류, KV 되돌리기, prefix cache 게시 제외)
   - [ ] n-gram 후보 생성기(CPU)와 단위 테스트
   - [ ] 스케줄러의 1 + k행 검증 항목과 수락 처리
   - [ ] (GPU) spec on/off 바이트 동일, 에이전트 재생 측정
 - 4.5 EAGLE/draft
-  - [ ] 4.4 이후
+  - [~] 4.4 이후 (4.4 세션 결과에 따름)
 - 4.6 텐서 병렬
   - [~] 4090 호스트는 GPU가 1장이라 측정할 수 없다. 문서상 TP 32B 스텝 28.5 ms 중 all-reduce 0.66 ms, norm 0.72 ms(A100 2장)라 상한은 스텝의 약 2–4 %
   - [ ] follower 상주 상태 (A)

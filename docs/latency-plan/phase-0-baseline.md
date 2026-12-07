@@ -28,7 +28,7 @@
 - 0.5 기준선 측정
   - [x] (GPU) RTX 4090 호스트(`ai-assistant`)에 vLLM 0.27.1 설치(`/data/psyche/riley-latency-20261207/vllm-venv`, torch 2.13 cu13). 첫 기동은 모델 검사 하위 프로세스에서 600초 시간 초과로 실패했고, 다음 기동부터 정상(최초 1회 초기화로 추정)
   - [x] (GPU) Qwen2.5-0.5B 4090 비교(rvvr 2회): `evidence/vs1d-cand3`(기본 CPU sampler), `evidence/vs2c-gs`(GPU sampler). 결과는 README 4절. vLLM 첫 기동은 컴파일 캐시가 비어 약 10분 걸려 600초 제한을 넘었고, `--startup-timeout 1500`으로 다시 쟀다
-  - [ ] (GPU, A100) 5개 모델 × 새 셀 rvvr 2회
+  - [ ] (GPU, A100) 5개 모델 × 새 셀 rvvr 2회 — **보류: 사용자가 A100 사용을 아직 허용하지 않음(2026-12-07)**
 
 ## 목적
 

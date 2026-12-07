@@ -14,7 +14,7 @@
 - 발견: sampled 출력의 재현성
   - [x] 같은 바이너리를 두 번 돌려도 sampled-c8/c32 출력이 192건 중 16–29건 다르다. 원인: 샘플링 RNG 키가 `(seed, request_id)`이고, `request_id`는 서버가 도착 순서대로 매기는 `cmpl-N`이다([service.rs:3047](../../crates/riley-server/src/service.rs)). 동시 요청의 도착 순서가 바뀌면 같은 seed도 다른 스트림을 받는다. 배치 불변성 문제는 아니다(c1은 항상 같다). [api.md](../api.md)의 `seed` 설명을 실제 동작에 맞게 고쳤다. 키를 바꾸면 sampled 출력이 바뀌므로 사용자 결정 사항(D5)으로 남긴다
 - 2.2 GPU sampler (opt-in)
-  - [ ] 사용자 결정 D2 (기본값 여부)
+  - [~] 사용자 결정 D2 (기본값 여부) — **보류(2026-12-07 사용자)**. opt-in 구현·검증은 끝남
   - [x] 커널 `bf16_sample_kernel` + C export `riley_cuda_bf16_sample_execute`([batch_primitives.cu](../../kernels/src/batch_primitives.cu)), 안전 래퍼 `riley_cuda::bf16_sample`, executor `sample_output_rows_on_device`, 엔진 `sample_rows_on_device`. `RILEY_GPU_SAMPLING=1`일 때만 켜진다. 대상은 temperature > 0, penalty 1, 종료 토큰 마스크·문법·logprobs 없는 행이다. 균등 난수 워드는 요청의 Philox 스트림에서 스텝마다 한 번 뽑아 넘긴다(CPU 경로와 같은 소비량) (2026-12-07)
   - [x] (GPU, 4090) 분포 비교: 같은 서버 요청 ID(같은 난수 워드)로 프롬프트당 600 seed의 첫 토큰. CPU vs GPU 총변동거리 0.003(temperature 1.0), 0.000(0.7, top_p 0.9), 0.065(1.3, top_p 0.95, 긴 꼬리). 상위 토큰 빈도는 모두 같다. 대조군 CPU vs CPU는 0. 증거: `evidence/gs.summary`
   - [x] GPU 테스트 `bf16_sample_gpu`([tests](../../crates/riley-cuda/tests/bf16_sample_gpu.rs)): 누적 규칙(ID 오름차순), top-p 컷, `addressable` 밖 제외, 잘못된 레코드 → `u32::MAX`, 같은 레코드는 다른 행과 함께 보내도 같은 토큰. 4090에서 통과 (`cargo test --release -p riley-cuda --features cuda --test bf16_sample_gpu -- --ignored`)

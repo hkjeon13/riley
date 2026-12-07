@@ -26,6 +26,7 @@
   - [x] D6 채택(2026-12-07, 사용자): `native-bf16-varlen-v1`에서 `--max-sequence-tokens` 1,025–8,192이고 step 옵션이 없으면 mid512 — [inference_profile.rs](../../crates/riley-server/src/inference_profile.rs) `LONG_CONTEXT_STEPS`. CLI 테스트 추가. A100·큰 모델 확인은 남는다
   - [ ] 구현 (Phase 0의 0.3과 함께)
 - 1.4 KV 필요 시 할당 + preemption
+  - [~] **별도 세션으로 분리(2026-12-07, 사용자 결정)**: executor KV swap API부터 필요한 여러 날 작업. 세션 카드 "KV on-demand allocation + swap preemption (1.4)"
   - [ ] 설계 문서 (swap 우선, 재계산은 row kind 보존이 증명된 뒤)
   - [ ] 스케줄러 구현과 불변식 테스트
   - [ ] (GPU) 재계산 KV 바이트 동일 테스트, 14B reason-c32, 30분 soak
