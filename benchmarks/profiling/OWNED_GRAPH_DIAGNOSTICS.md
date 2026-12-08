@@ -1,5 +1,8 @@
 # Owned graph cost diagnosis
 
+> Historical run instructions. Use the tooling from the revision recorded by
+> the run. See the [pre-migration tree](https://github.com/hkjeon13/riley/tree/596973bf4146a5f7615a77dcb9295ed319b3bb0f).
+
 `benchmarks/scripts/profile_owned_graph.py` instruments a **separate source copy**.
 It does not change the production checkout, build CUDA, run a workload, or provide
 a performance comparison. Run the script from the original tooling checkout so

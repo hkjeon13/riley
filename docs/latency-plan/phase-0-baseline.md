@@ -4,6 +4,8 @@
 
 ## 체크리스트
 
+4090·7B BF16에서도 같은 세 셀로 vLLM 0.27.1 기준선을 두 번 측정했다. [엔진별 결과](../../benchmarks/evidence/20261208-remaining-4090/README.md#같은-rtx-4090에서-vllm과-비교)
+
 범례: `[x]` 완료, `[ ]` 미완료, `[~]` 검토 후 보류(사유 기재). (GPU)는 GPU가 있어야 할 수 있는 항목이다.
 
 - 0.1 목표 매트릭스
@@ -12,21 +14,23 @@
   - [x] 버그 수정: `compare.py`의 `--extra {...}` JSON이 `shlex.split`에서 따옴표를 잃어 `load.py`가 JSON을 못 읽었다. 기존 `logprobs-c8/c32` 셀도 HEAD에서 같은 문제가 있었다. JSON을 작은따옴표로 감쌌다
   - [x] Riley 바이너리끼리 교대 측정하고 요청별 출력 해시를 비교하는 `benchmarks/live/riley_ab.py`, `riley_ab_digests.py` 추가(`--label-args`로 같은 바이너리의 옵션 비교 가능)
   - [~] `benchmarks/matrix.yaml`에 새 셀 반영: 이 파일은 SmolLM2-135M·4090 계약(`matrix_id smollm2-135m-rtx4090-bf16-v1`)이고 `validate_contract.py`와 lane manifest가 검증한다. 새 셀을 넣으면 그 계약이 깨진다. 현재 서빙 비교의 셀 목록은 `benchmarks/live/compare.py`의 `SCENARIOS`라 그곳에 넣었다
-  - [ ] 사전 등록 문서(판정 기준·반복 수·공정성 조건) 작성
+  - [x] RTX 4090 후속 셀의 판정 기준, 반복 수, 모델과 서버 설정 등록. [후속 측정](4090-followup.md)
 - 0.2 신뢰할 수 없는 증거 정리
   - [x] 11-26 Coder-7B 비교(GPU 4·5)에 경고 추가: [README](../../README.md), [agentic-serving README](../agentic-serving/README.md), [03-mixed-scheduling](../agentic-serving/03-mixed-scheduling.md#aws-a100의-coder-7b-riley와-vllm-교차-결과) (2026-12-07)
   - [x] mid-* / rag-* 표가 11-02 측정이라 재측정이 필요하다는 주석 추가: [serving-validation](../serving-validation.md#load) (2026-12-07)
   - [ ] (GPU) GPU 6·7에서 Coder-7B 교차 비교 재측정
 - 0.3 제품 기본 설정 수렴
   - [ ] 프로파일 미지정 시 `native-bf16-varlen-v1` 기본화 (사용자 영향이 있어 결정 필요)
-  - [ ] 긴 문맥 서버의 burst 자동 적용 (Phase 1의 1.3과 함께)
+  - [x] D6 조건에서 긴 문맥 서버의 mid512 자동 적용 및 명시 옵션과의 출력 비교 완료. [Phase 1](phase-1-scheduler.md)
   - [ ] `--max-active-sequences` 기본값 32
   - [ ] `--kv-blocks` 자동 산정
 - 0.4 vLLM 기준선 정책
   - [x] 정책 초안(0.27.1 유지, 최신 vLLM은 별도 실험) — 이 문서
   - [ ] 사용자 결정 D4
 - 0.5 기준선 측정
-  - [x] (GPU) RTX 4090 호스트(`ai-assistant`)에 vLLM 0.27.1 설치(`/data/psyche/riley-latency-20261207/vllm-venv`, torch 2.13 cu13). 첫 기동은 모델 검사 하위 프로세스에서 600초 시간 초과로 실패했고, 다음 기동부터 정상(최초 1회 초기화로 추정)
+  - [x] (GPU, 4090) 프로파일 기본 슬롯 8, 컨텍스트 1,024에서 default-c1/c8/c32의 Riley·vLLM RVVR 측정 완료. [처리량·지연](4090-followup.md#프로파일-기본값으로-실행한-riley와-vllm)
+  - [x] (GPU, 4090) mid-c32 및 8건당 1건 샘플링하는 mixed-sampled-c8를 RVVR로 측정했다. [후속 기준선](4090-followup.md#phase-0-기준선)
+  - [x] (GPU) RTX 4090 호스트(`ai-assistant`)에 vLLM 0.27.1 설치(측정 실행 파일 `/data/psyche/riley-latency-20261207/vllm312/bin/vllm`). 첫 기동은 모델 검사 하위 프로세스에서 600초 시간 초과로 실패했고, 다음 기동부터 정상(최초 1회 초기화로 추정)
   - [x] (GPU) Qwen2.5-0.5B 4090 비교(rvvr 2회): `evidence/vs1d-cand3`(기본 CPU sampler), `evidence/vs2c-gs`(GPU sampler). 결과는 README 4절. vLLM 첫 기동은 컴파일 캐시가 비어 약 10분 걸려 600초 제한을 넘었고, `--startup-timeout 1500`으로 다시 쟀다
   - [ ] (GPU, A100) 5개 모델 × 새 셀 rvvr 2회 — **보류: 사용자가 A100 사용을 아직 허용하지 않음(2026-12-07)**
 

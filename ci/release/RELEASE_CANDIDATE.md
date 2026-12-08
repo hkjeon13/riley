@@ -1,5 +1,8 @@
 # Final release-candidate evidence gate
 
+> Historical run instructions. Use the tooling from the revision recorded by
+> the run. See the [pre-migration tree](https://github.com/hkjeon13/riley/tree/596973bf4146a5f7615a77dcb9295ed319b3bb0f).
+
 `check_release_candidate.py` is the last CPU-only gate before an owner creates
 a release tag. It does not build an image, start the server, load a model, use
 CUDA, create a tag, or push anything. It consumes immutable artifacts produced

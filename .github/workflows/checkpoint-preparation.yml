@@ -36,14 +36,11 @@ jobs:
           set -euo pipefail
           manifest=tools/riley-checkpoint/Cargo.toml
           cargo test --locked --manifest-path "$manifest" --no-default-features --lib --no-run --message-format=json > "$RUNNER_TEMP/checkpoint-tests.jsonl"
-          testbin="$(python3 - "$RUNNER_TEMP/checkpoint-tests.jsonl" <<'PY'
-          import json, sys
-          records = [json.loads(line) for line in open(sys.argv[1])]
-          bins = [r["executable"] for r in records if r.get("reason") == "compiler-artifact" and r.get("executable") and r.get("profile", {}).get("test") and "lib" in r.get("target", {}).get("kind", []) and r.get("target", {}).get("name") == "riley_checkpoint"]
-          assert len(bins) == 1, bins
-          print(bins[0])
-          PY
-          )"
+          testbin="$(jq -ers '
+              map(select(.reason == "compiler-artifact" and .executable and .profile.test and
+                         .target.name == "riley_checkpoint" and (.target.kind | index("lib"))))
+              | if length == 1 then .[0].executable else error("expected one checkpoint test executable") end
+          ' "$RUNNER_TEMP/checkpoint-tests.jsonl")"
           env PATH=/nonexistent "$testbin"
           cargo build --locked --manifest-path "$manifest" --no-default-features
           env PATH=/nonexistent tools/riley-checkpoint/target/debug/riley-checkpoint --help

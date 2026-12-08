@@ -5,7 +5,7 @@
 **시작 조건.** 단일 GPU 기준선과 각 턴의 신규 입력 비용이 있어야 한다. 모델 한 개를 한 GPU에서 서비스하며, 한 세션의 긴 도구 결과가 다른 세션의 최종 답변과 겹치는 구간을 대상으로 한다.
 
 1. **멈춘 요청을 스텝에 연결한다.** 요청별 decode 미배정, 배정됐으나 긴 혼합 스텝이 끝나기를 기다린 경우, GPU 결과가 준비된 후 SSE 전달이 늦은 경우를 나눈다. 기존 RAG 기록은 추적한 꼬리 요청에서 혼합 스텝 노출을 확인했고, 기존 스텝 순서를 고정한 projection 개선에는 상한이 있었다. 워크플로 연쇄에서도 같은 현상이 있는지 첫 단계에서 검증한다. [혼합 스텝 분석](../../benchmarks/evidence/20261124-w3-pure-prefill-window/verified.json) · [projection 개선 상한](../../benchmarks/evidence/20261124-w3-wide-projection-profile/verified.json)
-2. **이전 선택이 다음 스텝을 바꾸는 리플레이를 만든다.** 기존 고정 스텝 재생을 출발점으로 삼는다. prefill이 끝난 요청은 다음 스텝의 활성 decode에 추가하고, 요청이 완료되면 제거한다. 새 prefill 행 수·활성 decode 수·KV 길이별 스텝 시간을 02에서 얻은 값으로 예측한다. 기존 정책·접수 순서·같이 입장한 요청의 순환 정책을 재생해 보류 시드에서 개선과 회귀 방향을 확인한다. 짧은 트레이스에서는 미래를 아는 이상적 배정으로 최대 이득도 추정한다. [기존 재생기](../../benchmarks/evidence/20261124-w3-prefill-deadline-capacity/verify.py) · [순환 정책 실측](../../benchmarks/evidence/20261124-w3-prefill-cohort/gpu-verified.json)
+2. **이전 선택이 다음 스텝을 바꾸는 리플레이를 만든다.** 기존 고정 스텝 재생을 출발점으로 삼는다. prefill이 끝난 요청은 다음 스텝의 활성 decode에 추가하고, 요청이 완료되면 제거한다. 새 prefill 행 수·활성 decode 수·KV 길이별 스텝 시간을 02에서 얻은 값으로 예측한다. 기존 정책·접수 순서·같이 입장한 요청의 순환 정책을 재생해 보류 시드에서 개선과 회귀 방향을 확인한다. 짧은 트레이스에서는 미래를 아는 이상적 배정으로 최대 이득도 추정한다. [기존 재생기](https://github.com/hkjeon13/riley/blob/596973bf4146a5f7615a77dcb9295ed319b3bb0f/benchmarks/evidence/20261124-w3-prefill-deadline-capacity/verify.py) · [순환 정책 실측](../../benchmarks/evidence/20261124-w3-prefill-cohort/gpu-verified.json)
 3. **후보는 한 가지 결정만 바꾼다.** 다음 결과를 늦출 수 있는 시간 안에서 처리할 prefill 양을 고른다. 활성 스트림의 마지막 토큰 이후 경과시간, 다음 스텝 비용, prefill을 끝낼 때 새로 생기는 decode 부하를 함께 본다. 오래 대기한 prefill의 진행을 보장하고 후보에서 늘어난 대기도 요청별로 기록한다. 출력 전달 단계가 원인이라면 전송 경로를 우선한다. [스케줄러의 실행 계획](../../crates/riley-scheduler/src/scheduler.rs)
 4. **후보를 고정한 뒤 경쟁 비교를 한다.** Riley 기존·후보를 같은 바이너리의 스위치로 비교할 수 있으면 실행 순서를 반대로 반복한다. vLLM은 실제 버전·실행 옵션과 모델 파일을 고정하고 양쪽 모두 동일한 캐시 기회와 메모리 예산을 갖게 한다. 실제 출력 길이·종료 사유를 확인해 길이가 다른 응답의 decode 값을 단순 비교하지 않는다. 도착 부하를 맞춘 진단과 선행 응답에 따라 후속 요청이 발생하는 종단 연쇄를 각각 측정한다.
 
@@ -13,7 +13,7 @@
 
 ## 현재 실행과 판정 범위
 
-네 세션 실험에서는 한 사용자의 최종 답변 첫 콘텐츠가 도착하면 나머지 세 세션이 각각 이미 받은 도구 결과를 제출한다. 128·256·512·1,024행에서 훈련 시드 101·111과 보류 시드 761을 분리했다. 비용 모형은 스텝의 prefill 행 수·동시 decode 수·문맥과 관측 시간을 사용하며, prefill이 끝난 세션은 다음 스텝부터 decode로 전환한다. 256행 첫 실행에서 보류 시드 네 답변은 정상이고 훈련 시드 101의 한 답변이 결과 검사를 실패했다. 해당 실패를 원본에 유지한다. 512행 첫 기동은 기본 형상 목록의 마지막 값이 256인 탓에 CLI가 거부했다. 너비에 맞춰 목록을 생성하도록 수정해 재시험했다. [측정 등록](../../benchmarks/evidence/20261124-agentic-serving/cohort-registration.json) · [리플레이](../../benchmarks/evidence/20261124-agentic-serving/replay_cohort.py)
+네 세션 실험에서는 한 사용자의 최종 답변 첫 콘텐츠가 도착하면 나머지 세 세션이 각각 이미 받은 도구 결과를 제출한다. 128·256·512·1,024행에서 훈련 시드 101·111과 보류 시드 761을 분리했다. 비용 모형은 스텝의 prefill 행 수·동시 decode 수·문맥과 관측 시간을 사용하며, prefill이 끝난 세션은 다음 스텝부터 decode로 전환한다. 256행 첫 실행에서 보류 시드 네 답변은 정상이고 훈련 시드 101의 한 답변이 결과 검사를 실패했다. 해당 실패를 원본에 유지한다. 512행 첫 기동은 기본 형상 목록의 마지막 값이 256인 탓에 CLI가 거부했다. 너비에 맞춰 목록을 생성하도록 수정해 재시험했다. [측정 등록](../../benchmarks/evidence/20261124-agentic-serving/cohort-registration.json) · [리플레이](https://github.com/hkjeon13/riley/blob/596973bf4146a5f7615a77dcb9295ed319b3bb0f/benchmarks/evidence/20261124-agentic-serving/replay_cohort.py)
 
 첫 vLLM 0.27.1+cu129 실행에서는 이름을 지정한 도구 호출 완료 사유로 `stop`을 반환했다. 완료 사유와 실제 도구 페이로드를 각각 기록하고, 정확히 하나의 유효한 호출인지 검사하도록 드라이버를 수정했다. 이후 두 엔진이 같은 최종 요청을 받아도 기본 템플릿 옵션 때문에 vLLM 입력이 218토큰 길었다. 이 실행으로 decode 동등성을 판정할 수 없다. 후속 비교에는 vLLM의 `--exclude-tools-when-tool-choice-none`을 적용한다. 자연 종료 워크플로와 별도로, 기존 Riley 실측에서 재구성한 동일 최종 요청·64토큰·200ms 간격의 고정 부하로 decode 범위를 맞춘다. [비교 조건 등록](../../benchmarks/evidence/20261124-agentic-serving/aligned-registration.json)
 
@@ -154,7 +154,7 @@ Qwen2.5-7B BF16의 두 조회를 골라 마지막 prefill과 최초로 생성 �
 | 5,988토큰 조회, 다섯 번째 출력 토큰 결정 | 49.489% | 0.0029% | 0.165% |
 | 25,028토큰 조회, 서른두 번째 출력 토큰 결정 | 6.442% | 0.0139% | 0.216% |
 
-이 두 사례의 차이는 생성 행에 쓰는 D128 커널의 점수 반올림 경로에서 재현된다. 마지막 prefill에서 두 경로와 FP32 점수 기준 간 차이는 각각 0.20% 미만이었다. 원본 묶음에는 계산·인덱스·물리 페이지 파일의 SHA-256이 들어 있고 전체 K/V 덤프는 원래 시험 호스트에 보관했다. [KV 재계산 코드](../../benchmarks/evidence/20261124-agentic-serving/replay_register_kv.py) · [요청·헤드별 결과](../../benchmarks/evidence/20261124-agentic-serving/register-kv-verified.json) · [추적 원본과 지문](../../benchmarks/evidence/20261124-agentic-serving/register-kv-raw.tar.gz)
+이 두 사례의 차이는 생성 행에 쓰는 D128 커널의 점수 반올림 경로에서 재현된다. 마지막 prefill에서 두 경로와 FP32 점수 기준 간 차이는 각각 0.20% 미만이었다. 원본 묶음에는 계산·인덱스·물리 페이지 파일의 SHA-256이 들어 있고 전체 K/V 덤프는 원래 시험 호스트에 보관했다. [KV 재계산 코드](https://github.com/hkjeon13/riley/blob/596973bf4146a5f7615a77dcb9295ed319b3bb0f/benchmarks/evidence/20261124-agentic-serving/replay_register_kv.py) · [요청·헤드별 결과](../../benchmarks/evidence/20261124-agentic-serving/register-kv-verified.json) · [추적 원본과 지문](../../benchmarks/evidence/20261124-agentic-serving/register-kv-raw.tar.gz)
 
 **생성 행만 변경한 대조.** D128 생성 행에서 QK 점수를 softmax 전까지 FP32로 유지하는 실험 빌드를 만들었다. 5,988·25,028토큰의 두 원본 요청 모두 기존 page와 같은 토큰 이력에서 같은 위치에 도달했고 마지막 prefill의 전체 추적 바이트도 같았다. 각각 다섯 번째 출력 토큰은 515에서 220으로, 서른두 번째 출력 토큰은 16에서 22로 바뀌어 Transformers SDPA와 일치했다. 같은 첫 레이어·같은 지점의 기준 계산 대비 오차는 두 건 모두 0.00187%였다. [단일 연산 패치](../../benchmarks/evidence/20261124-agentic-serving/register-decode-score.patch) · [개입 기준](../../benchmarks/evidence/20261124-agentic-serving/register-score-registration.json)
 
@@ -316,7 +316,7 @@ vLLM 0.27.1+cu129는 GPU 6에서 시작 시 여유 메모리 31.05GiB가 기본 
 
 Coder-7B 카탈로그의 긴 작업만 도구를 직접 실행하고, 동시에 짧은 답변을 읽는 사용자는 기존 모델 경로를 유지하는 교차 시험을 등록했다. 한 번에 4·8·16·16개, 기동당 44개 작업을 30ms 간격으로 제출한다. 같은 GPU에서 일반 Riley 바이너리와 동일한 8개 슬롯을 유지하고 앱 실행만 전환한다. GPU 6과 7은 기동 순서를 뒤집는다. 각 작업의 도구 대기 500ms 두 번과 최종 입력 전체 토큰을 대조한다. [실험 등록](../../benchmarks/evidence/20261124-agentic-serving/named-burst-registration.json)
 
-채택하려면 두 GPU 모두 동시 도착 16개에서 정답과 5초·8초·80ms 지연 목표를 만족하는 작업 수와 GPU 시간당 완료 건수가 늘고, 예정 도착부터 최종 완료 p95가 낮아져야 한다. 새로 틀리는 입력이 발생하거나 짧은 독자의 첫 답변 또는 스트리밍 간격 p95가 5% 넘게 나빠지면 채택을 보류한다. 정확히 90단어의 설명은 별도 집계한다. 11월 25일에는 두 GPU의 사용권 제어기가 외부 프로세스를 감지했다. [기동 전 확인](../../benchmarks/evidence/20261124-agentic-serving/named-burst-preflight.json) · [실측 검산 코드](../../benchmarks/evidence/20261124-agentic-serving/verify_named_burst.py)
+채택하려면 두 GPU 모두 동시 도착 16개에서 정답과 5초·8초·80ms 지연 목표를 만족하는 작업 수와 GPU 시간당 완료 건수가 늘고, 예정 도착부터 최종 완료 p95가 낮아져야 한다. 새로 틀리는 입력이 발생하거나 짧은 독자의 첫 답변 또는 스트리밍 간격 p95가 5% 넘게 나빠지면 채택을 보류한다. 정확히 90단어의 설명은 별도 집계한다. 11월 25일에는 두 GPU의 사용권 제어기가 외부 프로세스를 감지했다. [기동 전 확인](../../benchmarks/evidence/20261124-agentic-serving/named-burst-preflight.json) · [실측 검산 코드](https://github.com/hkjeon13/riley/blob/596973bf4146a5f7615a77dcb9295ed319b3bb0f/benchmarks/evidence/20261124-agentic-serving/verify_named_burst.py)
 
 #### 앱 직접 도구 실행의 A100 교차 결과
 
@@ -333,7 +333,7 @@ Coder-7B 카탈로그의 긴 작업만 도구를 직접 실행하고, 동시에 
 
 #### 독립 보고서 앱의 직접 실행과 레코드 선별
 
-보고서 앱의 `POST /compare`가 SQLite 카탈로그를 읽고 Riley의 최종 답변을 SSE로 전달한다. `report_ids`에 서로 다른 두 ID가 명시되면 앱은 인자가 하나로 확정되는 `list_reports`와 `read_reports`를 직접 실행한다. 첫 조회에서 두 ID를 확인한 뒤에 두 번째 도구를 실행한다. 최종 모델 요청에는 요청한 원본 레코드 전체를 원본 순서대로 실어 보낸다. ID를 생략한 두 건짜리 카탈로그는 기존 모델 도구 경로를 사용한다. 원본에서 요청한 레코드를 유일하게 고를 수 없으면 전체 반환값을 유지한다. [앱 구현](../../examples/report_agent/app.py)
+보고서 앱의 `POST /compare`가 SQLite 카탈로그를 읽고 Riley의 최종 답변을 SSE로 전달한다. `report_ids`에 서로 다른 두 ID가 명시되면 앱은 인자가 하나로 확정되는 `list_reports`와 `read_reports`를 직접 실행한다. 첫 조회에서 두 ID를 확인한 뒤에 두 번째 도구를 실행한다. 최종 모델 요청에는 요청한 원본 레코드 전체를 원본 순서대로 실어 보낸다. ID를 생략한 두 건짜리 카탈로그는 기존 모델 도구 경로를 사용한다. 원본에서 요청한 레코드를 유일하게 고를 수 없으면 전체 반환값을 유지한다. [앱 구현](https://github.com/hkjeon13/riley/blob/596973bf4146a5f7615a77dcb9295ed319b3bb0f/examples/report_agent/app.py)
 
 Riley가 `127.0.0.1:8080`에서 모델 `m`을 서비스 중일 때 저장소 루트에서 다음과 같이 실행한다. 준비 명령은 시험 보고서로 새 SQLite 파일을 만든다. 앱에 `--model-tools --full-catalog`를 주면 기준 경로를 사용한다.
 
@@ -353,7 +353,7 @@ curl -N http://127.0.0.1:8081/compare -H 'Content-Type: application/json' \
 | 기준 먼저 | 11.70 → 5.34초 | 8/32 → 32/32건 | 32/32 → 32/32건 |
 | 개선 먼저 | 11.61 → 5.37초 | 8/32 → 32/32건 | 32/32 → 32/32건 |
 
-각 교차의 요청 본문과 도구 원본 44쌍이 모두 일치했다. 긴 C16 요청의 최종 입력 중앙값은 5,737→3,072토큰, 출력은 87→111토큰이었다. 긴 요청의 정확성 검사를 통과한 건수는 두 교차 모두 0/24→24/24였다. 짧은 독자의 첫 콘텐츠 p95는 4.36~4.47→0.93초, 스트리밍 간격 p95는 22.68~23.08→21.16~21.20ms로 줄었다. 정확히 90단어인 설명은 네 실행 모두 0/32건이었다. GPU 관측 263회에서 시험 서버와 기존 예약 프로세스만 확인했고, 네 서버의 할당을 회수하고 예약이 유휴 상태로 돌아온 것을 확인했다. [요청별 검산과 판정](../../benchmarks/evidence/20261124-agentic-serving/report-app-a100-20261127-verified.json) · [원본 기록](../../benchmarks/evidence/20261124-agentic-serving/report-app-a100-20261127-raw.tar.gz) · [재검산 코드](../../benchmarks/evidence/20261124-agentic-serving/verify_report_app_trial.py)
+각 교차의 요청 본문과 도구 원본 44쌍이 모두 일치했다. 긴 C16 요청의 최종 입력 중앙값은 5,737→3,072토큰, 출력은 87→111토큰이었다. 긴 요청의 정확성 검사를 통과한 건수는 두 교차 모두 0/24→24/24였다. 짧은 독자의 첫 콘텐츠 p95는 4.36~4.47→0.93초, 스트리밍 간격 p95는 22.68~23.08→21.16~21.20ms로 줄었다. 정확히 90단어인 설명은 네 실행 모두 0/32건이었다. GPU 관측 263회에서 시험 서버와 기존 예약 프로세스만 확인했고, 네 서버의 할당을 회수하고 예약이 유휴 상태로 돌아온 것을 확인했다. [요청별 검산과 판정](../../benchmarks/evidence/20261124-agentic-serving/report-app-a100-20261127-verified.json) · [원본 기록](../../benchmarks/evidence/20261124-agentic-serving/report-app-a100-20261127-raw.tar.gz) · [재검산 코드](https://github.com/hkjeon13/riley/blob/596973bf4146a5f7615a77dcb9295ed319b3bb0f/benchmarks/evidence/20261124-agentic-serving/verify_report_app_trial.py)
 
 ### 최종 요청 도착 시 진행 중인 prefix 준비를 취소한 결과
 
@@ -369,7 +369,7 @@ curl -N http://127.0.0.1:8081/compare -H 'Content-Type: application/json' \
 
 준비가 끝나기 전에 실제 결과가 도착하는 경우도 재생했다. 16개 도착에서 같은 전체 준비 요청을 보낸 뒤 **8회 반복이 끝난 경계**에 실제 요청을 제출했다. 남은 준비 12개를 계속 진행하면 최종 요청이 10,486~10,511행, 준비 포함 총 39,592~39,610행을 사용했다. 즉시 취소하면 최종 요청은 23,983~23,990행으로 늘지만 총량은 32,175~32,182행으로 줄었다. 두 입력군 모두 최종 요청을 제출한 뒤 마지막 작업 완료가 31→24회, 마지막 짧은 독자 완료가 25→16회였다. 아무 준비 없이 같은 순서로 제출하면 각각 35회와 24회였다. 실행기는 각 반복에 필요한 GPU 시간이 다르므로 이 횟수를 초나 속도 배수로 환산할 수 없다. 0·4·8·16회 경계, 정방향·역방향 결과와 개별 적중은 원본에 남겼다. [중단 시점 등록](../../benchmarks/evidence/20261124-agentic-serving/first-tool-interleave-registration.json) · [배정 행·완료 순서 검산](../../benchmarks/evidence/20261124-agentic-serving/first-tool-schedules-verified.json)
 
-재생 클라이언트에서 두 도구를 앱이 직접 결정할 때 `--first-fixed-tool`로 첫 도구 대기부터 준비를 시작하고 `--cancel-on-final`로 남은 준비 연결을 최종 요청 제출 직전에 종료할 수 있다. 이는 전체 prefix 준비와 취소의 HTTP 경로다. 표의 작업별 예산 선택은 스케줄러 재생에서 시험했다. 로컬 HTTP에서 두 도구가 끝난 뒤 준비 연결이 종료되고 별도 최종 요청이 정상 완료되는 것을 확인했다. Riley HTTP 서비스도 테스트 백엔드에서 첫 토큰 전 종료된 채팅 요청을 취소하고 후속 최종 응답을 끝까지 전송했다. A100에서 혼합 생성 중의 고객 지연과 실제 취소 반영 시각은 다음 교차 시험 대상이다. [HTTP 클라이언트 시험](../../benchmarks/evidence/20261124-agentic-serving/test_first_tool_cancel.py)
+재생 클라이언트에서 두 도구를 앱이 직접 결정할 때 `--first-fixed-tool`로 첫 도구 대기부터 준비를 시작하고 `--cancel-on-final`로 남은 준비 연결을 최종 요청 제출 직전에 종료할 수 있다. 이는 전체 prefix 준비와 취소의 HTTP 경로다. 표의 작업별 예산 선택은 스케줄러 재생에서 시험했다. 로컬 HTTP에서 두 도구가 끝난 뒤 준비 연결이 종료되고 별도 최종 요청이 정상 완료되는 것을 확인했다. Riley HTTP 서비스도 테스트 백엔드에서 첫 토큰 전 종료된 채팅 요청을 취소하고 후속 최종 응답을 끝까지 전송했다. A100에서 혼합 생성 중의 고객 지연과 실제 취소 반영 시각은 다음 교차 시험 대상이다. [HTTP 클라이언트 시험](https://github.com/hkjeon13/riley/blob/596973bf4146a5f7615a77dcb9295ed319b3bb0f/benchmarks/evidence/20261124-agentic-serving/test_first_tool_cancel.py)
 
 ## 최종 답변의 GPU 생성과 HTTP 전달 비용
 

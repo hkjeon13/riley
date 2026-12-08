@@ -1,0 +1,93 @@
+warning: riley-cuda@0.1.0: riley-cuda: CUDA toolkit=/data/cuda-12.8.1 nvcc=/data/cuda-12.8.1/bin/nvcc
+warning: riley-cuda@0.1.0: riley-cuda: CUDA AOT architectures=89 (compile targets only; no runtime device detection)
+warning: riley-cuda@0.1.0: riley-cuda: cuBLASLt strategy=shared linker=/data/cuda-12.8.1/lib64/libcublasLt.so
+warning: riley-cuda@0.1.0: riley-cuda: CUDA Runtime strategy=shared linker=/data/cuda-12.8.1/lib64/libcudart.so
+warning: riley-cuda@0.1.0: riley-cuda: CUDA Driver linker=/data/cuda-12.8.1/targets/x86_64-linux/lib/stubs/libcuda.so
+    Finished `release` profile [optimized + debuginfo] target(s) in 0.01s
+     Running tests/segment_decode_attention_gpu.rs (target/release/deps/segment_decode_attention_gpu-8bf33b0eaae843a9)
+
+running 1 test
+test segment_decode_is_batch_invariant_and_close_to_the_page_mode ... D128 heads=16 kv=2 pages=20 rows=31 mode=0 us=13.312
+D128 heads=16 kv=2 pages=20 rows=31 mode=1 us=14.368
+D128 heads=16 kv=2 pages=20 rows=31 mode=1 us=14.368
+D128 heads=16 kv=2 pages=20 rows=31 mode=0 us=13.307
+segment-decode query_heads=16 key_value_heads=2 pages=20 rows=31 invariant_rows=124 elements=63488 identical_to_page_mode=63481 max_abs_difference=0.00000023841858
+D128 heads=16 kv=2 pages=120 rows=31 mode=0 us=22.979
+D128 heads=16 kv=2 pages=120 rows=31 mode=1 us=18.081
+D128 heads=16 kv=2 pages=120 rows=31 mode=1 us=18.108
+D128 heads=16 kv=2 pages=120 rows=31 mode=0 us=22.624
+segment-decode query_heads=16 key_value_heads=2 pages=120 rows=31 invariant_rows=124 elements=63488 identical_to_page_mode=63488 max_abs_difference=0
+D128 heads=12 kv=2 pages=20 rows=31 mode=0 us=12.655
+D128 heads=12 kv=2 pages=20 rows=31 mode=1 us=14.064
+D128 heads=12 kv=2 pages=20 rows=31 mode=1 us=14.123
+D128 heads=12 kv=2 pages=20 rows=31 mode=0 us=12.640
+segment-decode query_heads=12 key_value_heads=2 pages=20 rows=31 invariant_rows=124 elements=47616 identical_to_page_mode=47612 max_abs_difference=0.000000029802322
+D128 heads=12 kv=2 pages=120 rows=31 mode=0 us=21.344
+D128 heads=12 kv=2 pages=120 rows=31 mode=1 us=17.802
+D128 heads=12 kv=2 pages=120 rows=31 mode=1 us=17.889
+D128 heads=12 kv=2 pages=120 rows=31 mode=0 us=21.308
+segment-decode query_heads=12 key_value_heads=2 pages=120 rows=31 invariant_rows=124 elements=47616 identical_to_page_mode=47613 max_abs_difference=0.0000009536743
+D128 heads=28 kv=4 pages=20 rows=31 mode=0 us=17.760
+D128 heads=28 kv=4 pages=20 rows=31 mode=1 us=16.416
+D128 heads=28 kv=4 pages=20 rows=31 mode=1 us=16.403
+D128 heads=28 kv=4 pages=20 rows=31 mode=0 us=17.712
+segment-decode query_heads=28 key_value_heads=4 pages=20 rows=31 invariant_rows=124 elements=111104 identical_to_page_mode=111098 max_abs_difference=0.0000076293945
+D128 heads=28 kv=4 pages=120 rows=31 mode=0 us=35.056
+D128 heads=28 kv=4 pages=120 rows=31 mode=1 us=22.032
+D128 heads=28 kv=4 pages=120 rows=31 mode=1 us=22.287
+D128 heads=28 kv=4 pages=120 rows=31 mode=0 us=34.957
+segment-decode query_heads=28 key_value_heads=4 pages=120 rows=31 invariant_rows=124 elements=111104 identical_to_page_mode=111084 max_abs_difference=0.00012207031
+D128 heads=40 kv=8 pages=20 rows=31 mode=0 us=23.648
+D128 heads=40 kv=8 pages=20 rows=31 mode=1 us=20.192
+D128 heads=40 kv=8 pages=20 rows=31 mode=1 us=20.325
+D128 heads=40 kv=8 pages=20 rows=31 mode=0 us=23.675
+segment-decode query_heads=40 key_value_heads=8 pages=20 rows=31 invariant_rows=124 elements=158720 identical_to_page_mode=158704 max_abs_difference=0.0000076293945
+D128 heads=40 kv=8 pages=120 rows=31 mode=0 us=48.660
+D128 heads=40 kv=8 pages=120 rows=31 mode=1 us=31.269
+D128 heads=40 kv=8 pages=120 rows=31 mode=1 us=31.120
+D128 heads=40 kv=8 pages=120 rows=31 mode=0 us=48.800
+segment-decode query_heads=40 key_value_heads=8 pages=120 rows=31 invariant_rows=124 elements=158720 identical_to_page_mode=158704 max_abs_difference=0.0000038146973
+D128 heads=16 kv=8 pages=20 rows=31 mode=0 us=21.187
+D128 heads=16 kv=8 pages=20 rows=31 mode=1 us=19.088
+D128 heads=16 kv=8 pages=20 rows=31 mode=1 us=18.976
+D128 heads=16 kv=8 pages=20 rows=31 mode=0 us=21.104
+segment-decode query_heads=16 key_value_heads=8 pages=20 rows=31 invariant_rows=124 elements=63488 identical_to_page_mode=63488 max_abs_difference=0
+D128 heads=16 kv=8 pages=120 rows=31 mode=0 us=50.992
+D128 heads=16 kv=8 pages=120 rows=31 mode=1 us=28.907
+D128 heads=16 kv=8 pages=120 rows=31 mode=1 us=28.912
+D128 heads=16 kv=8 pages=120 rows=31 mode=0 us=42.275
+segment-decode query_heads=16 key_value_heads=8 pages=120 rows=31 invariant_rows=124 elements=63488 identical_to_page_mode=63476 max_abs_difference=0.00024414063
+D128 heads=32 kv=8 pages=20 rows=31 mode=0 us=23.056
+D128 heads=32 kv=8 pages=20 rows=31 mode=1 us=19.870
+D128 heads=32 kv=8 pages=20 rows=31 mode=1 us=19.856
+D128 heads=32 kv=8 pages=20 rows=31 mode=0 us=22.780
+segment-decode query_heads=32 key_value_heads=8 pages=20 rows=31 invariant_rows=124 elements=126976 identical_to_page_mode=126965 max_abs_difference=0.00012207031
+D128 heads=32 kv=8 pages=120 rows=31 mode=0 us=46.000
+D128 heads=32 kv=8 pages=120 rows=31 mode=1 us=30.378
+D128 heads=32 kv=8 pages=120 rows=31 mode=1 us=39.072
+D128 heads=32 kv=8 pages=120 rows=31 mode=0 us=45.922
+segment-decode query_heads=32 key_value_heads=8 pages=120 rows=31 invariant_rows=124 elements=126976 identical_to_page_mode=126969 max_abs_difference=0.0000009536743
+D128 heads=24 kv=8 pages=20 rows=31 mode=0 us=21.808
+D128 heads=24 kv=8 pages=20 rows=31 mode=1 us=19.729
+D128 heads=24 kv=8 pages=20 rows=31 mode=1 us=19.633
+D128 heads=24 kv=8 pages=20 rows=31 mode=0 us=21.792
+segment-decode query_heads=24 key_value_heads=8 pages=20 rows=31 invariant_rows=124 elements=95232 identical_to_page_mode=95228 max_abs_difference=0.00012207031
+D128 heads=24 kv=8 pages=120 rows=31 mode=0 us=44.143
+D128 heads=24 kv=8 pages=120 rows=31 mode=1 us=29.440
+D128 heads=24 kv=8 pages=120 rows=31 mode=1 us=29.233
+D128 heads=24 kv=8 pages=120 rows=31 mode=0 us=44.218
+segment-decode query_heads=24 key_value_heads=8 pages=120 rows=31 invariant_rows=124 elements=95232 identical_to_page_mode=95224 max_abs_difference=0.0000038146973
+D128 heads=4 kv=4 pages=20 rows=31 mode=0 us=15.024
+D128 heads=4 kv=4 pages=20 rows=31 mode=1 us=15.379
+D128 heads=4 kv=4 pages=20 rows=31 mode=1 us=15.600
+D128 heads=4 kv=4 pages=20 rows=31 mode=0 us=14.965
+segment-decode query_heads=4 key_value_heads=4 pages=20 rows=31 invariant_rows=124 elements=15872 identical_to_page_mode=15872 max_abs_difference=0
+D128 heads=4 kv=4 pages=120 rows=31 mode=0 us=29.712
+D128 heads=4 kv=4 pages=120 rows=31 mode=1 us=21.442
+D128 heads=4 kv=4 pages=120 rows=31 mode=1 us=21.315
+D128 heads=4 kv=4 pages=120 rows=31 mode=0 us=29.853
+segment-decode query_heads=4 key_value_heads=4 pages=120 rows=31 invariant_rows=124 elements=15872 identical_to_page_mode=15872 max_abs_difference=0
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.75s
+

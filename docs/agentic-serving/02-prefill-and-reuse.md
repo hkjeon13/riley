@@ -1,12 +1,15 @@
 # 02. 대화 이력 재사용과 새 입력의 prefill
 
+> Historical run instructions. Use the tooling from the revision recorded by
+> the run. See the [pre-migration tree](https://github.com/hkjeon13/riley/tree/596973bf4146a5f7615a77dcb9295ed319b3bb0f).
+
 [전체 이정표](README.md) · 선행 [워크플로 기준선](01-workflow-baseline.md) · 다음 [혼합 스텝과 decode](03-mixed-scheduling.md)
 
 **시작 조건.** 01의 연쇄에서 각 턴의 렌더링된 입력, 도착 시각, 출력 검사를 재현할 수 있어야 한다. 이 단계에서는 실제로 GPU가 다시 읽은 토큰 수와 소비한 시간을 구한다.
 
 ## 현재 경로와 실험 축
 
-Riley는 완전한 16토큰 prompt KV 블록을 공유한다. 마지막 prompt 토큰은 실행하며 decode가 쓴 블록은 게시하지 않는다. CPU 토큰화가 따뜻한 캐시의 지연에 크게 기여한 기록도 있다. 따라서 캐시 적중률, GPU prefill 시간, 사용자 대기를 각각 잰다. [캐시 동작과 실측](../prefix-cache.md) · [캐시 운영 검사](../../benchmarks/live/operational_check.py)
+Riley는 완전한 16토큰 prompt KV 블록을 공유한다. 마지막 prompt 토큰은 실행하며 decode가 쓴 블록은 게시하지 않는다. CPU 토큰화가 따뜻한 캐시의 지연에 크게 기여한 기록도 있다. 따라서 캐시 적중률, GPU prefill 시간, 사용자 대기를 각각 잰다. [캐시 동작과 실측](../prefix-cache.md) · [캐시 운영 검사](https://github.com/hkjeon13/riley/blob/596973bf4146a5f7615a77dcb9295ed319b3bb0f/benchmarks/live/operational_check.py)
 
 | 실험 축 | 첫 비교 | 고정할 조건 |
 |---|---|---|
@@ -29,7 +32,7 @@ Riley는 완전한 16토큰 prompt KV 블록을 공유한다. 마지막 prompt �
 
 ## 첫 재사용량 검산
 
-캐시를 켠 두 실행 모두 15개 호출의 입력 합계 7,295토큰 중 3,472토큰이 실제 적중했다. 보존된 합성 fixture와 모델이 생성한 호출 ID·인자로 요청을 재구성해 원본 요청 해시와 사용량을 대조했다. Riley의 동일 템플릿과 토크나이저로 계산한 선행 완료 요청의 연속 prefix 상한과 각 호출의 실제 적중량이 일치했다. 앞선 실행이 동시에 진행 중이면 그 실행에서 방금 게시된 블록도 사용 가능하므로 이 상한의 범위는 **이미 끝난 요청**이다. [요청별 검산](../../benchmarks/evidence/20261124-agentic-serving/on-b/prefix.json) · [재구성 도구](../../benchmarks/live/audit_agent_prefix.py)
+캐시를 켠 두 실행 모두 15개 호출의 입력 합계 7,295토큰 중 3,472토큰이 실제 적중했다. 보존된 합성 fixture와 모델이 생성한 호출 ID·인자로 요청을 재구성해 원본 요청 해시와 사용량을 대조했다. Riley의 동일 템플릿과 토크나이저로 계산한 선행 완료 요청의 연속 prefix 상한과 각 호출의 실제 적중량이 일치했다. 앞선 실행이 동시에 진행 중이면 그 실행에서 방금 게시된 블록도 사용 가능하므로 이 상한의 범위는 **이미 끝난 요청**이다. [요청별 검산](../../benchmarks/evidence/20261124-agentic-serving/on-b/prefix.json) · [재구성 도구](https://github.com/hkjeon13/riley/blob/596973bf4146a5f7615a77dcb9295ed319b3bb0f/benchmarks/live/audit_agent_prefix.py)
 
 긴 도구 결과를 넣은 최종 요청은 입력 2,546토큰 중 16토큰만 재사용했다. 이 fixture는 마지막 호출에서 `tool_choice=none`을 사용한다. Qwen 템플릿의 앞쪽에서 도구 설명이 빠져 공통 prefix가 짧아진다. 이 경우 캐시 보존 시간을 늘려도 16토큰보다 많이 재사용할 수 없다. 같은 입력이 그대로 반복된 별도 셀의 높은 적중률은 실제 운영 세션의 적중률로 일반화할 수 없다. 첫 후보는 긴 신규 입력이 있고 활성 decode가 없을 때만 넓은 prefill 스텝을 허용하는 기존 옵션 조합이다. 보류 시드의 짧고 긴 대화 이력에서 같은 후보를 대조한다. [후보와 채택 조건](../../benchmarks/evidence/20261124-agentic-serving/prefill-registration.json)
 
@@ -48,11 +51,11 @@ A100 7번에서 256행 기준 → 넓은 후보 → 넓은 후보 → 256행 기
 
 ### 도구를 기다리는 동안 준비할 수 있는 최종 입력
 
-Qwen 템플릿이 최종 턴에서 도구 정의를 제거하면서 긴 이력까지 다시 계산한다. 실제 두 번째 도구 결과가 도착하기 전에 알고 있던 메시지만으로 최종 턴 형식의 prefix를 만들어 Riley 토크나이저로 비교했다. 긴 결과가 오는 보류 사례에서 실제 최종 입력은 5,312토큰이고 기존 경로의 적중은 32토큰이었다. 미리 계산 가능한 완전한 prefix는 2,912토큰으로, 추가 적중의 상한은 **2,880토큰**이다. 즉시 재요청과 지연 후 동일 재요청은 이미 3,056토큰을 재사용해 이 방법의 추가 이득이 0이었다. [요청별 토큰 검산](../../benchmarks/evidence/20261124-agentic-serving/tool-wait-prefix.json) · [재현 코드](../../benchmarks/live/agent_tool_wait_prefix.py)
+Qwen 템플릿이 최종 턴에서 도구 정의를 제거하면서 긴 이력까지 다시 계산한다. 실제 두 번째 도구 결과가 도착하기 전에 알고 있던 메시지만으로 최종 턴 형식의 prefix를 만들어 Riley 토크나이저로 비교했다. 긴 결과가 오는 보류 사례에서 실제 최종 입력은 5,312토큰이고 기존 경로의 적중은 32토큰이었다. 미리 계산 가능한 완전한 prefix는 2,912토큰으로, 추가 적중의 상한은 **2,880토큰**이다. 즉시 재요청과 지연 후 동일 재요청은 이미 3,056토큰을 재사용해 이 방법의 추가 이득이 0이었다. [요청별 토큰 검산](../../benchmarks/evidence/20261124-agentic-serving/tool-wait-prefix.json) · [재현 코드](https://github.com/hkjeon13/riley/blob/596973bf4146a5f7615a77dcb9295ed319b3bb0f/benchmarks/live/agent_tool_wait_prefix.py)
 
 이 후보는 실제 최종 요청의 템플릿과 도구 사용 규칙을 그대로 유지할 수 있다. 채택 여부는 도구 대기 동안 GPU가 여유로운지, 결과가 돌아오기 전에 몇 블록을 완성했는지, 다른 사용자의 decode를 얼마나 늦췄는지로 판단한다. 이미 뜨거운 요청과 대기가 짧은 요청을 포함해야 한다. 위 수치는 미리 계산 가능한 토큰 수이며 가속 실측은 후속 실험에 해당한다.
 
-도구 대기 후보의 실제 HTTP 실험은 독립 기동 네 번을 끔→켬→켬→끔 순서로 고정했다. 이미 검증한 두 번째 도구 호출 직후, 그때 알던 메시지만으로 최종 형식의 1토큰 요청을 비동기 제출한다. 실제 도구 결과가 오면 이 요청의 완료를 기다리지 않고 원래 최종 요청을 보낸다. 대기 0·100·500ms, 이미 캐시된 동일 이력, 다른 사용자가 읽는 구간을 각각 기록한다. [등록 조건](../../benchmarks/evidence/20261124-agentic-serving/tool-wait-registration.json) · [실행 드라이버](../../benchmarks/live/tool_wait_trial.py)
+도구 대기 후보의 실제 HTTP 실험은 독립 기동 네 번을 끔→켬→켬→끔 순서로 고정했다. 이미 검증한 두 번째 도구 호출 직후, 그때 알던 메시지만으로 최종 형식의 1토큰 요청을 비동기 제출한다. 실제 도구 결과가 오면 이 요청의 완료를 기다리지 않고 원래 최종 요청을 보낸다. 대기 0·100·500ms, 이미 캐시된 동일 이력, 다른 사용자가 읽는 구간을 각각 기록한다. [등록 조건](../../benchmarks/evidence/20261124-agentic-serving/tool-wait-registration.json) · [실행 드라이버](https://github.com/hkjeon13/riley/blob/596973bf4146a5f7615a77dcb9295ed319b3bb0f/benchmarks/live/tool_wait_trial.py)
 
 ### 도구 대기 중 prefix 준비의 첫 GPU 대조
 
@@ -68,7 +71,7 @@ Qwen 템플릿이 최종 턴에서 도구 정의를 제거하면서 긴 이력�
 
 대기가 없을 때는 준비 요청과 실제 최종 요청이 같은 GPU를 놓고 경쟁했다. 일부 캐시 적중이 생겨도 최종 완료는 늦어졌다. 상대 사용자가 있는 500ms 사례에서 그 사용자의 콘텐츠 간격 p95는 21.16 → 20.98ms였다. 이 결과는 조건별 한 쌍으로 측정한 값이다. 역순 기동으로 반복한다. [대조 원본](../../benchmarks/evidence/20261124-agentic-serving/first-interventions.tar.gz) · [조건별 검산](../../benchmarks/evidence/20261124-agentic-serving/prefix-first-pair.json)
 
-조건부 후보는 호출자가 도구 실행 전에 알고 있는 대기 예측값이 350ms 이상이고 관측 문맥이 1,024토큰 이상일 때만 예열한다. 동일 테넌트·복제본의 준비 요청은 한 번에 하나로 제한하고, 성공한 문맥 리비전을 잠시 기억해 중복 제출을 줄인다. 새 시드에서는 긴 대기로 예측했지만 실제로 50ms 만에 돌아오는 사례도 포함한다. 이 임계값은 첫 실측에서 도출한 시험용 값이다. [후보 정책](../../benchmarks/live/tool_wait_policy.py) · [예측 오류 포함 실험 등록](../../benchmarks/evidence/20261124-agentic-serving/wait-policy-registration.json)
+조건부 후보는 호출자가 도구 실행 전에 알고 있는 대기 예측값이 350ms 이상이고 관측 문맥이 1,024토큰 이상일 때만 예열한다. 동일 테넌트·복제본의 준비 요청은 한 번에 하나로 제한하고, 성공한 문맥 리비전을 잠시 기억해 중복 제출을 줄인다. 새 시드에서는 긴 대기로 예측했지만 실제로 50ms 만에 돌아오는 사례도 포함한다. 이 임계값은 첫 실측에서 도출한 시험용 값이다. [후보 정책](https://github.com/hkjeon13/riley/blob/596973bf4146a5f7615a77dcb9295ed319b3bb0f/benchmarks/live/tool_wait_policy.py) · [예측 오류 포함 실험 등록](../../benchmarks/evidence/20261124-agentic-serving/wait-policy-registration.json)
 
 역순의 독립 기동에서도 다섯 답변의 텍스트와 정확성 판정이 같았다. 500ms 대기 시 첫 콘텐츠는 183ms 빨라졌고 최종 완료도 183ms 단축됐다. 상대 스트림이 있는 500ms 사례는 최종 완료가 213ms 빨랐다. 대기 0ms에서는 완료가 116ms 늦어졌다. 두 쌍 모두 긴 대기에서 2,880토큰을 추가 재사용했다. 따라서 모든 도구 호출을 예열하는 방식은 채택하지 않고, 대기 예측 오차를 포함한 조건부 정책을 별도로 판정한다. [두 쌍 전체 검산](../../benchmarks/evidence/20261124-agentic-serving/prefix-verified.json) · [독립 기동 원본](../../benchmarks/evidence/20261124-agentic-serving/agent-interventions-raw.tar.gz)
 
@@ -119,13 +122,13 @@ Qwen 8개 입력에서 첫 콘텐츠가 4.97~5.91배 빨랐고 마지막 콘텐�
 
 ### 명시적인 ID 조회에서 도구 반환값을 줄이는 방법
 
-사용자가 요청한 ID와 도구의 고유 키가 정해진 경우, 클라이언트가 도구의 원본 반환값에서 해당 레코드 전체를 골라 최종 답변 호출에 넘긴다. 선택기는 금액이나 정답을 입력받지 않는다. 선택한 레코드의 필드·출처·순서를 보존하고, 조회 ID가 없거나 중복·누락·형식 오류가 있으면 전체 반환값을 돌려준다. 모집단의 평균·예외 탐색·자유 검색처럼 어떤 레코드가 필요한지 사전에 정할 수 없는 작업에는 전체 반환값을 사용한다. 동일한 등록부의 두 ID를 조회하는 과제로 두 A100에서 실행 순서를 뒤집어 비교한다. [클라이언트 선택기](../../benchmarks/live/agent_tool_projection.py) · [사전 등록](../../benchmarks/evidence/20261124-agentic-serving/projection-registration.json)
+사용자가 요청한 ID와 도구의 고유 키가 정해진 경우, 클라이언트가 도구의 원본 반환값에서 해당 레코드 전체를 골라 최종 답변 호출에 넘긴다. 선택기는 금액이나 정답을 입력받지 않는다. 선택한 레코드의 필드·출처·순서를 보존하고, 조회 ID가 없거나 중복·누락·형식 오류가 있으면 전체 반환값을 돌려준다. 모집단의 평균·예외 탐색·자유 검색처럼 어떤 레코드가 필요한지 사전에 정할 수 없는 작업에는 전체 반환값을 사용한다. 동일한 등록부의 두 ID를 조회하는 과제로 두 A100에서 실행 순서를 뒤집어 비교한다. [클라이언트 선택기](https://github.com/hkjeon13/riley/blob/596973bf4146a5f7615a77dcb9295ed319b3bb0f/benchmarks/live/agent_tool_projection.py) · [사전 등록](../../benchmarks/evidence/20261124-agentic-serving/projection-registration.json)
 
 두 A100에서 순서를 바꿔 같은 요청을 재생했다. 원본 전체를 넘긴 경우는 6회 중 4회, 해당 원본 레코드 두 건만 넘긴 경우는 6회 모두 두 ID와 금액을 정확하게 연결했다. 두 GPU 모두 캐시 적중 토큰은 0이었다. 최종 호출 입력은 5,988·17,468·25,028토큰에서 각각 164토큰으로 줄었다. 890건 조건은 두 방식 모두 정답이었고 출력 길이도 45토큰으로 같았다. 클라이언트에서 레코드를 준비하고 요청을 전송하는 시간을 포함한 첫 콘텐츠는 15.21~15.23초 → 0.041~0.042초, 마지막 콘텐츠는 16.04~16.06초 → 0.540~0.541초였다. 이 결과는 도구가 이미 반환한 3개 합성 목록을 재생한 값이다. 실제 도구 실행·네트워크 왕복과 적용 가능한 운영 요청의 비중은 이 실험에 포함하지 않았다. [12개 요청 원본](../../benchmarks/evidence/20261124-agentic-serving/exact-records-raw.tar.gz) · [요청별 검산](../../benchmarks/evidence/20261124-agentic-serving/exact-records-verified.json)
 
 ### Coder-14B의 여러 세션에서 원본 레코드 선택 효과
 
-03의 같은 부하에서 스케줄러를 기준 정책으로 고정하고, 클라이언트의 입력 구성만 바꿨다. 한 사용자가 답변을 읽는 동안 2·3·4·8개 세션에서 도구 결과가 동시에 또는 180ms 간격으로 돌아왔다. 각 조회가 선언한 두 ID를 사용해 전체 58건 또는 83건 중 일치하는 원본 레코드 두 건의 모든 필드를 전달했다. 그룹마다 두 방식을 번갈아 실행하고 두 A100에서 순서를 반대로 했다. 지연 측정은 도구 결과가 준비된 시점에서 시작해 JSON 파싱·선별·직렬화·전송과 모델 처리를 포함한다. [사전 판정 기준](../../benchmarks/evidence/20261124-agentic-serving/tool-return-projection-registration.json) · [선택기 구현](../../benchmarks/live/agent_tool_projection.py) · [원본 스트림](../../benchmarks/evidence/20261124-agentic-serving/tool-return-projection-raw.tar.gz) · [입력과 정답 검산](../../benchmarks/evidence/20261124-agentic-serving/tool-return-projection-verified.json)
+03의 같은 부하에서 스케줄러를 기준 정책으로 고정하고, 클라이언트의 입력 구성만 바꿨다. 한 사용자가 답변을 읽는 동안 2·3·4·8개 세션에서 도구 결과가 동시에 또는 180ms 간격으로 돌아왔다. 각 조회가 선언한 두 ID를 사용해 전체 58건 또는 83건 중 일치하는 원본 레코드 두 건의 모든 필드를 전달했다. 그룹마다 두 방식을 번갈아 실행하고 두 A100에서 순서를 반대로 했다. 지연 측정은 도구 결과가 준비된 시점에서 시작해 JSON 파싱·선별·직렬화·전송과 모델 처리를 포함한다. [사전 판정 기준](../../benchmarks/evidence/20261124-agentic-serving/tool-return-projection-registration.json) · [선택기 구현](https://github.com/hkjeon13/riley/blob/596973bf4146a5f7615a77dcb9295ed319b3bb0f/benchmarks/live/agent_tool_projection.py) · [원본 스트림](../../benchmarks/evidence/20261124-agentic-serving/tool-return-projection-raw.tar.gz) · [입력과 정답 검산](../../benchmarks/evidence/20261124-agentic-serving/tool-return-projection-verified.json)
 
 | 지표 | GPU6 전체 → 두 레코드 | GPU7 전체 → 두 레코드 |
 |---|---:|---:|
@@ -167,7 +170,7 @@ Qwen2.5-7B-Instruct BF16의 32K 문맥에서 원본 JSON 레코드와 열 이름
 
 ### 자유 형식 장문 검색에서 관련 원본만 전달
 
-질문에 출처 ID가 들어 있지 않아도 질문과 각 원본 문단의 단어 일치도를 BM25로 계산해 상위 8개 문단을 고른다. 문단의 전체 본문과 출처 ID를 원본 순서로 유지하고, 모델이 자연어로 수치와 연결된 출처를 답한다. 선택기에는 질문과 허용된 문단만 들어간다. 전체를 읽어야 하는 최댓값·건수 질의는 전체 입력 경로를 사용한다. [근거 선택과 요청 구성](../../examples/long_search.py)
+질문에 출처 ID가 들어 있지 않아도 질문과 각 원본 문단의 단어 일치도를 BM25로 계산해 상위 8개 문단을 고른다. 문단의 전체 본문과 출처 ID를 원본 순서로 유지하고, 모델이 자연어로 수치와 연결된 출처를 답한다. 선택기에는 질문과 허용된 문단만 들어간다. 전체를 읽어야 하는 최댓값·건수 질의는 전체 입력 경로를 사용한다. [근거 선택과 요청 구성](https://github.com/hkjeon13/riley/blob/596973bf4146a5f7615a77dcb9295ed319b3bb0f/examples/long_search.py)
 
 11월 27일 AWS A100 6번 한 장에서 Qwen2.5-7B-Instruct BF16, 문맥 32,768, 256토큰 스텝, 빈 prefix 캐시로 비교했다. 24개 영어 질문에는 초기·최종 승인액 중 하나 또는 두 값을 찾는 요청을 섞고, 출처 위치와 프로젝트명이 같은 별도 기록을 바꿨다. 두 attention 모드에서 각각 원문 전체와 BM25 선별 입력을 같은 질문과 답변 지시로 재생했다. 요청은 한 번에 하나씩 보내고, 완료는 입력 준비 전부터 SSE `[DONE]`까지 측정했다. 완료 스트림은 오답도 p95에 포함한다. [시험 등록](../../benchmarks/evidence/20261124-agentic-serving/long-search-registration.json)
 
@@ -182,11 +185,11 @@ Qwen2.5-7B-Instruct BF16의 32K 문맥에서 원본 JSON 레코드와 열 이름
 
 기존 24,083토큰 기록에서는 두 모드 모두 배경 단어를 반복하다가 출력 상한에 닿았다. 반복 배경을 제거한 83토큰 입력에서는 같은 두 정답을 반환했다. 25,028토큰 조회에서는 fixed-tile이 `F862-0712`를 두 번 쓰고 `F862-0178`을 누락했다. 같은 입력에서 독립 SDPA 실행도 같은 중복을 만들었다. 근거 두 행만 남긴 164토큰에서 두 모드 모두 두 금액과 출처를 맞혔다. 따라서 이 두 실패는 근거가 포함된 장문에서 답변을 생성할 때 재현됐고, 관련 문단을 모델에 전달하는 개입으로 해소됐다. 164토큰 진단은 정답 근거를 사용했고, 위 24개 질문의 BM25 선별은 질문과 원본만 사용했다. [독립 SDPA 출력 비교](../../benchmarks/evidence/20261124-agentic-serving/register-reference-verified.json)
 
-두 서버가 104개 측정 스트림을 모두 완료했다. GPU 관측 229회에서 기존 예약과 시험 서버만 확인했고, 두 서버의 요청·KV·할당 회수와 예약 유휴 복귀를 확인했다. 첫 기동은 네이티브 실행의 가중치 파일 크기 상한으로 로드 전에 종료됐다. 두 측정 경로에 같은 상한을 명시해 재기동했으며 첫 시도는 원본에 별도로 보존했다. [검산 결과](../../benchmarks/evidence/20261124-agentic-serving/long-search-a100-20261127-verified.json) · [실행 원본](../../benchmarks/evidence/20261124-agentic-serving/long-search-a100-20261127-raw.tar.gz) · [재검산 코드](../../benchmarks/evidence/20261124-agentic-serving/verify_long_search_trial.py)
+두 서버가 104개 측정 스트림을 모두 완료했다. GPU 관측 229회에서 기존 예약과 시험 서버만 확인했고, 두 서버의 요청·KV·할당 회수와 예약 유휴 복귀를 확인했다. 첫 기동은 네이티브 실행의 가중치 파일 크기 상한으로 로드 전에 종료됐다. 두 측정 경로에 같은 상한을 명시해 재기동했으며 첫 시도는 원본에 별도로 보존했다. [검산 결과](../../benchmarks/evidence/20261124-agentic-serving/long-search-a100-20261127-verified.json) · [실행 원본](../../benchmarks/evidence/20261124-agentic-serving/long-search-a100-20261127-raw.tar.gz) · [재검산 코드](https://github.com/hkjeon13/riley/blob/596973bf4146a5f7615a77dcb9295ed319b3bb0f/benchmarks/evidence/20261124-agentic-serving/verify_long_search_trial.py)
 
 ### 전체 레코드를 읽어야 하는 정형 질의의 최종 답변
 
-최댓값을 요구하면 도구가 전체 행의 정수 필드를 비교하고, 상태별 조회를 요구하면 전체 행에서 지정한 상태를 찾는다. 어느 경우든 조회 전에 정답 출처나 금액을 알 필요가 없다. 유일한 최댓값이나 유일한 상태별 행이 결정될 때 원본 행의 필드를 보존한다. 동점·누락·잘못된 자료형처럼 계약을 충족할 수 없는 입력은 원래 경로로 돌린다. 자유 형식 질의에서 연산을 추측하는 기능은 이 실험에 포함하지 않았다. [정수 최댓값 연산](../../benchmarks/live/agent_tool_aggregate.py) · [교차 시험 등록](../../benchmarks/evidence/20261124-agentic-serving/register-reduction-registration.json)
+최댓값을 요구하면 도구가 전체 행의 정수 필드를 비교하고, 상태별 조회를 요구하면 전체 행에서 지정한 상태를 찾는다. 어느 경우든 조회 전에 정답 출처나 금액을 알 필요가 없다. 유일한 최댓값이나 유일한 상태별 행이 결정될 때 원본 행의 필드를 보존한다. 동점·누락·잘못된 자료형처럼 계약을 충족할 수 없는 입력은 원래 경로로 돌린다. 자유 형식 질의에서 연산을 추측하는 기능은 이 실험에 포함하지 않았다. [정수 최댓값 연산](https://github.com/hkjeon13/riley/blob/596973bf4146a5f7615a77dcb9295ed319b3bb0f/benchmarks/live/agent_tool_aggregate.py) · [교차 시험 등록](../../benchmarks/evidence/20261124-agentic-serving/register-reduction-registration.json)
 
 - 두 A100 각각에서 page attention의 자유 생성은 전체 목록을 받았을 때 8건 중 0건, 조회가 선택한 전체 원본 행을 받았을 때 7건을 맞혔다. 890건 최댓값의 최종 완료는 약 16.80초에서 0.41초, 890건 상태 검색은 17.66~17.67초에서 0.91초로 줄었다. 두 경우 모두 선택 후에 출처와 금액이 맞았다. 측정은 전체 도구 응답 JSON이 준비된 시점부터 첫·마지막 가시 콘텐츠까지다. [32개 요청 원본](../../benchmarks/evidence/20261124-agentic-serving/register-reduction-raw.tar.gz) · [정답·CPU 준비 시간 검산](../../benchmarks/evidence/20261124-agentic-serving/register-reduction-verified.json)
 - 실패한 상태 검색에서는 모델이 실제 ID `F9167-0198`에 0을 하나 더 붙였다. 같은 입력에서 도구가 반환한 출처만 출력 스키마의 허용 목록에 넣고 금액·상태별 연결은 모델이 읽도록 했다. 새 4건을 포함한 12건에서 양쪽 GPU 모두 자유 생성 10/12, 스키마 11/12였다. 실패한 답은 존재하는 다른 출처를 두 상태에 중복 연결했다. 출처가 허용 목록 안에 있다는 검사만으로는 근거가 맞는지 판단할 수 없다. [후속 48개 요청 원본](../../benchmarks/evidence/20261124-agentic-serving/register-provenance-raw.tar.gz) · [결과별 검산](../../benchmarks/evidence/20261124-agentic-serving/register-provenance-verified.json)
@@ -204,7 +207,7 @@ answer = exact_tool_result(
 )
 ```
 
-함수는 값이 확정되면 사전을, 계약에 맞지 않으면 `None`을 반환한다. 호출하는 서비스가 명시적인 정형 질의에서 이 경로를 선택한다. 110~1,100행의 18개 입력에서 독립적으로 확인한 출처·금액과 모두 일치했고, 8개 예외 입력에서는 결과 생성을 건너뛰었다. 로컬 Darwin arm64·Python 3.12.7의 450회 측정에서 전체 JSON 바이트 파싱부터 결과 바이트 생성까지 입력별 p95는 0.045~0.449ms였다. 네트워크와 외부 도구 실행 시간은 별도이며, 이 수치는 서버 전체 응답 시간이 아니다. [클라이언트 함수](../../benchmarks/live/agent_tool_result.py) · [재현 절차](../../benchmarks/evidence/20261124-agentic-serving/verify_exact_result.py) · [측정 원본과 소스 지문](../../benchmarks/evidence/20261124-agentic-serving/exact-result-verified.json)
+함수는 값이 확정되면 사전을, 계약에 맞지 않으면 `None`을 반환한다. 호출하는 서비스가 명시적인 정형 질의에서 이 경로를 선택한다. 110~1,100행의 18개 입력에서 독립적으로 확인한 출처·금액과 모두 일치했고, 8개 예외 입력에서는 결과 생성을 건너뛰었다. 로컬 Darwin arm64·Python 3.12.7의 450회 측정에서 전체 JSON 바이트 파싱부터 결과 바이트 생성까지 입력별 p95는 0.045~0.449ms였다. 네트워크와 외부 도구 실행 시간은 별도이며, 이 수치는 서버 전체 응답 시간이 아니다. [클라이언트 함수](https://github.com/hkjeon13/riley/blob/596973bf4146a5f7615a77dcb9295ed319b3bb0f/benchmarks/live/agent_tool_result.py) · [재현 절차](https://github.com/hkjeon13/riley/blob/596973bf4146a5f7615a77dcb9295ed319b3bb0f/benchmarks/evidence/20261124-agentic-serving/verify_exact_result.py) · [측정 원본과 소스 지문](../../benchmarks/evidence/20261124-agentic-serving/exact-result-verified.json)
 
 ### 장문 입력과 생성 중 수치 차이의 위치
 
@@ -353,7 +356,7 @@ page의 추가 대기 중 GPU prefill 차이가 각각 99.6%, 100.0%(반올림)�
 
 ### Coder-7B 재생 클라이언트의 조건부 적용
 
-`benchmarks/live/qualified_tool_wait.py`와 `tool_wait_trial.py`에 `--include-completed-call`을 추가했다. 검증한 호출과 빈 결과를 준비 요청에만 담고 사용자가 받는 최종 응답은 실제 도구 결과로 생성한다. 일반 이력 준비와 같은 공개 채팅 API를 사용한다. 조건부 클라이언트는 예상 도구 대기 350ms, 관측 문맥 1,024토큰이라는 기존 하한과 중복·동시 준비 제한을 적용한다. [클라이언트 진입점](../../benchmarks/live/qualified_tool_wait.py) · [요청 구성](../../benchmarks/live/tool_wait_trial.py)
+`benchmarks/live/qualified_tool_wait.py`와 `tool_wait_trial.py`에 `--include-completed-call`을 추가했다. 검증한 호출과 빈 결과를 준비 요청에만 담고 사용자가 받는 최종 응답은 실제 도구 결과로 생성한다. 일반 이력 준비와 같은 공개 채팅 API를 사용한다. 조건부 클라이언트는 예상 도구 대기 350ms, 관측 문맥 1,024토큰이라는 기존 하한과 중복·동시 준비 제한을 적용한다. [클라이언트 진입점](https://github.com/hkjeon13/riley/blob/596973bf4146a5f7615a77dcb9295ed319b3bb0f/benchmarks/live/qualified_tool_wait.py) · [요청 구성](https://github.com/hkjeon13/riley/blob/596973bf4146a5f7615a77dcb9295ed319b3bb0f/benchmarks/live/tool_wait_trial.py)
 
 진단 로그를 뺀 Riley 바이너리에서 이력 200개, 새 시드 두 그룹을 재생했다. GPU 6과 7이 그룹별로 정책 켬·끔 역할을 교환했다. 각 그룹의 동일 입력 비교는 서로 다른 GPU에서 이뤄졌다. 자연 종료한 대상 20건과 기존 독자 4건이 기본 수치·출처 검사를 통과했고, 준비 여부에 따른 대상 최종 본문은 열 쌍 모두 같았다. [실험 조건](../../benchmarks/evidence/20261124-agentic-serving/coder-wait-client-registration.json) · [클라이언트 원본](../../benchmarks/evidence/20261124-agentic-serving/coder-wait-client-raw.tar.gz)
 
@@ -368,7 +371,7 @@ page의 추가 대기 중 GPU prefill 차이가 각각 99.6%, 100.0%(반올림)�
 
 ### 한 복제본에서 다음 세션의 준비 요청을 허용하는 시점
 
-여러 세션이 한 준비 예약을 공유할 때 기존 재생 클라이언트는 원래 사용자의 최종 답변이 끝난 뒤 예약을 반환했다. 준비 요청 자체는 그보다 먼저 끝날 수 있다. 조건부 재생 클라이언트에 `--release-on-preview`를 추가해 준비 요청의 실제 종료 시점에 다음 세션을 받을 수 있게 했다. 실패한 준비는 재사용 가능한 이력으로 기록하지 않는다. 기본 동작은 원래 워크플로가 끝날 때까지 예약을 보유한다. [재생 클라이언트](../../benchmarks/live/qualified_tool_wait.py) · [예약 처리](../../benchmarks/live/tool_wait_trial.py)
+여러 세션이 한 준비 예약을 공유할 때 기존 재생 클라이언트는 원래 사용자의 최종 답변이 끝난 뒤 예약을 반환했다. 준비 요청 자체는 그보다 먼저 끝날 수 있다. 조건부 재생 클라이언트에 `--release-on-preview`를 추가해 준비 요청의 실제 종료 시점에 다음 세션을 받을 수 있게 했다. 실패한 준비는 재사용 가능한 이력으로 기록하지 않는다. 기본 동작은 원래 워크플로가 끝날 때까지 예약을 보유한다. [재생 클라이언트](https://github.com/hkjeon13/riley/blob/596973bf4146a5f7615a77dcb9295ed319b3bb0f/benchmarks/live/qualified_tool_wait.py) · [예약 처리](https://github.com/hkjeon13/riley/blob/596973bf4146a5f7615a77dcb9295ed319b3bb0f/benchmarks/live/tool_wait_trial.py)
 
 최초 교차 시험에서 한 A100당 4·8개 세션을 300ms 간격으로 도착시켜 동일 복제본의 예약을 공유했다. 두 GPU에서 각각 다섯 번, 이전 준비가 끝나고 그 사용자의 워크플로가 아직 진행 중일 때 다음 준비가 시작됐다. 동시에 준비 요청 두 개가 실행된 사례는 없었다. 두 방식의 48개 작업이 모두 기본 정답과 시간 목표를 충족했지만, 8개 도착의 최종 완료 p95는 두 입력군에서 5.72→6.04초, 5.65→6.05초로 늘었다. 예약 반환 주기가 짧아지면 더 많은 작업이 미리 처리될 수 있고, 이미 실행 중인 작업과 GPU를 더 많이 공유한다. 실제 준비 종료, 미리 준비하는 작업 수, 사용자의 최종 완료를 각각 지표로 둔다. [최초 교차 시험](../../benchmarks/evidence/20261124-agentic-serving/coder-release-verified.json) · [실행 원본](../../benchmarks/evidence/20261124-agentic-serving/coder-release-raw.tar.gz)
 
@@ -400,7 +403,7 @@ Qwen2.5-Coder-7B BF16, A100 한 장, GPU 슬롯과 HTTP 워커 각 8개에서 �
 
 시드 15301의 원본은 이전 82ms·이후 24ms였다. 전체 목록을 받은 답변은 이전 값을 140ms로, 차이를 116ms로 잘못 썼다. 선택된 레코드를 받은 답변은 82·24·58ms와 두 출처를 모두 전달했다. 4·8개 도착에서는 선택 방식의 12개 작업 모두 기한을 지켰다. 16개 도착에서는 기본 정답을 전부 맞혀도 긴 작업 중 기한 안에 끝난 건수는 기기별 1·2건이었다. 선택 방식에서도 긴 작업 5·3건은 **최종 호출을 제출할 때 이미** 첫 콘텐츠 5초 기한을 넘겼다. GPU 6에서 독자의 첫 답변이 13% 늦어져 양쪽 GPU의 5% 보호 기준을 충족하지 못했다. 설명을 정확히 90단어로 작성한 결과는 네 기동의 176건 중 0건이었다. 이 결과는 명시적 키 조회의 정확성과 입력 비용에 적용한다. [원본 검산과 요청별 수치](../../benchmarks/evidence/20261124-agentic-serving/coder-catalog-verified.json)
 
-선택기에는 순서 있는 ID 열과 레코드 열을 넘긴다. 사전·집합·이터레이터·잘못된 키가 들어오면 선택을 건너뛰고 원본을 유지한다. 원본 이터레이터도 소비하지 않는다. 유효한 조회의 순서와 필드 보존, 잘못된 조회를 받은 정형 JSON 경로의 처리를 로컬에서 추가 검증했다. [클라이언트 선택기](../../benchmarks/live/agent_tool_projection.py)
+선택기에는 순서 있는 ID 열과 레코드 열을 넘긴다. 사전·집합·이터레이터·잘못된 키가 들어오면 선택을 건너뛰고 원본을 유지한다. 원본 이터레이터도 소비하지 않는다. 유효한 조회의 순서와 필드 보존, 잘못된 조회를 받은 정형 JSON 경로의 처리를 로컬에서 추가 검증했다. [클라이언트 선택기](https://github.com/hkjeon13/riley/blob/596973bf4146a5f7615a77dcb9295ed319b3bb0f/benchmarks/live/agent_tool_projection.py)
 
 ### 긴 Qwen 도구 입력의 CPU 토큰화
 

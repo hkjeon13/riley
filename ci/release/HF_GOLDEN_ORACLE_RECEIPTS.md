@@ -1,5 +1,8 @@
 # PR16 HF golden-oracle receipts
 
+> Historical run instructions. Use the tooling from the revision recorded by
+> the run. See the [pre-migration tree](https://github.com/hkjeon13/riley/tree/596973bf4146a5f7615a77dcb9295ed319b3bb0f).
+
 This is a development-only review workflow. It does not run in, ship in, or
 authorize the release image. Its sole output is independent provenance for the
 eight-token greedy completion used by the Python-free E2E and soak gates.

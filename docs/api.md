@@ -264,7 +264,7 @@ A JSON object, free of prompt text:
   Unused entries are zeroed.
 - `prefix_cache`: `retained_blocks`, `hit_tokens`, `evicted_blocks`,
   `metrics_degraded`
-- `counters`: `cancellations`, `disconnects`, `overloads`, `dropped_observations`
+- `counters`: `aging_overrides` (steps reserving rows for aged prompts), `cancellations`, `disconnects`, `overloads`, `dropped_observations`
 - `http_worker_queue` reports accepted sockets picked up by HTTP workers.
   `dequeued_connections` includes health and metrics requests. `wait_ns_total`
   and `wait_ns_max` measure time from enqueue to pickup, before HTTP framing.

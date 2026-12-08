@@ -9,6 +9,7 @@
 범례: `[x]` 완료, `[ ]` 미완료, `[~]` 검토 후 보류. (GPU)는 GPU가 있어야 할 수 있는 항목이다.
 
 - 3.1 2,048행 prefill
+  - [x] 4090·7B BF16에서 유휴 시 최대 2,048행을 별도 평가했다. 4K·동시 4개 긴 요청의 첫 토큰 p95가 258.64→309.12ms로 늘었고 처리량은 162.99→163.23 tok/s였다. [6회 교대 측정](../../benchmarks/evidence/20261208-remaining-4090/README.md#스케줄러-선별)
   - [x] 플래너: 1,024행 이하는 기존 `plan_kernel` 그대로, 1,025–2,048행은 새 `plan_kernel_wide`(스레드당 연속 2개의 가상 스레드, prefix sum을 가상 순서로 계산해 2,048-스레드 CTA와 같은 목록을 쓴다) — [fi_attention.cu](../../kernels/src/fi_attention.cu). 행 상한 `riley_fi::kMaxPlannedRows = 2048`을 fixed-tile 게이트([batch_primitives.cu](../../kernels/src/batch_primitives.cu)), 런타임(`NATIVE_FIXED_TILE_MAX_DENSE_ROWS`, fixed-tile일 때만 행×토큰 envelope 생략 — [owner.rs](../../crates/riley-runtime/src/llama/executor/owner.rs)), 서버(fixed-tile일 때 budget ≤2,048)에 반영 (2026-12-07)
   - [x] GPU 테스트 `wide_steps_keep_every_rows_bytes`([flashinfer_attention_gpu.rs](../../crates/riley-cuda/tests/flashinfer_attention_gpu.rs)): 2,000행 한 스텝과 ≤1,024행 두 스텝의 모든 행 바이트가 같다(헤드 형상 3종 × KV chunk 0·512), NaN 없음, 패딩 0. 기존 불변성 테스트도 통과(풀 생성은 `make_pools`로 분리). 4090에서 통과
   - [x] (GPU, 4090, 0.5B, cand7) 1,024 ↔ 2,048행 burst 교대 4회: 출력 4셀 모두 동일. rag-c1 TTFT 31.9 → 33.9 ms(+6 %), rag6k-c1 58.0 → 56.6 ms(−2.6 %), rag-c8 p50 52.6 → 56.0·p95 115 → 113 ms. 작은 모델은 1,024행 GEMM이 이미 효율적이고 sm_89 등가 표에 2,048행 항목이 없어(anchor 알고리즘으로 실행) 이득이 없다. 기본값은 바꾸지 않는다. 증거: `evidence/ab10-2048`
@@ -20,7 +21,7 @@
   - [x] `kNumMmaKv` 고정 변형: 컴파일 시 `RILEY_FI_CTA_TILE_Q=128`(기본 64)이면 KV 타일을 64 타일의 선택으로 고정한다(레지스터 규칙 NUM_MMA_Q × (8·D_VO + 8·KV) < 256을 head 64·128 모두 만족) — [fi_attention.cu](../../kernels/src/fi_attention.cu). 기본 빌드의 선택식은 바뀌지 않는다
   - [x] (GPU, 4090, 0.5B, 64 ↔ 128 교대 4회) **가설 확인: 5셀(rag-c1, rag6k-c1, rag-c8, reason-c8, closed-c8) 출력 모두 바이트 동일**. Q 타일 크기는 출력 바이트를 바꾸지 않는 매개변수다. 속도는 4090·0.5B에서 128이 느렸다: decode TPOT 1.89 → 2.06 ms(+9 %), rag-c1 TTFT 31.9 → 32.7 ms, reason-c8 처리량 −11 %. GPU 테스트에서 128 빌드의 "full grid = strided" 비교가 실패한 것은 FlashInfer 자체 디스패처(테스트 전용 경로)가 128 타일에서 다른 KV 타일을 골랐기 때문이고, wide-step 바이트 테스트는 통과했다. 증거: `evidence/ab12-tile`
   - [~] 혼합 계획(prompt 항목 128, decode 64): 전제는 "128 타일이 prompt에서 빠르다"인데 4090·0.5B에서는 prompt 셀(rag-c1 +2.6 %, rag6k-c1 +1.3 %)도 128이 느렸다. 이 하드웨어에서는 이득이 없어 구현하지 않는다. A100·head 128·긴 prompt에서 전제를 먼저 확인한다 — **A100 보류**
-  - [ ] (GPU) `flashinfer_attention_gpu` 불변성 케이스 바이트 비교
+  - [x] (GPU, 4090) Q 타일 64·128 전체 fixture 출력 비교. Riley·대조 경로 3,049버퍼는 동일했다. 128의 정규 테스트는 full-grid 참조와의 비교에서 실패했고, full-grid 참조 자체는 76버퍼 중 65개가 빌드 간 달랐다. 기본값 64 유지. [정규 실패와 진단 결과](4090-followup.md#phase-3-fixed-tile-dispatch)
 - 3.3 FA2/FA3 계열 커널 (B)
   - [~] 사용자 결정 D3 기준 확정 후 착수 — **출력 변경 항목 전부 보류(2026-12-07 사용자)**
 - 3.4 Qwen3 split-K 재anchor (B)
@@ -28,7 +29,7 @@
 - 3.5 GEMM epilogue 융합
   - [x] 분석(2026-12-07): 지금 경로는 GEMM 출력을 BF16으로 한 번 반올림한 뒤 residual을 더해 다시 반올림한다(두 번). cuBLASLt `beta·C` epilogue는 FP32에서 `A·B + C`를 더해 한 번만 반올림한다. 반올림 횟수가 달라 일반적으로 바이트가 다르므로 B 항목이다 → **출력 변경 항목 보류(2026-12-07 사용자)**
   - [~] 우선순위 낮음: decode nsys(4090)에서 norm·residual·SiLU·RoPE 합이 스텝의 약 12 %(≈230 µs)이고 이미 vLLM 수준 커널이다. 융합 이득 상한이 작고, epilogue 반올림이 다르면 B가 된다. Phase 3의 GEMM 효율 문제가 정리된 뒤 본다
-  - [ ] (GPU) cuBLASLt epilogue 반올림 동일성 조사
+  - [x] RTX 4090의 3B QKV projection 12개 형상에서 standalone과 cuBLASLt BIAS를 비교했다. BF16 5,347,840개 원소 중 933,229개가 달라 동일 바이트 계약의 후보에서 제외했다. [연산별 결과](../../benchmarks/evidence/20261208-remaining-4090/epilogue-cross.log)
 
 ## 목적
 

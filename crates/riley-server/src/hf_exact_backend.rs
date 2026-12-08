@@ -355,6 +355,7 @@ impl HfExactBackend {
             metadata,
             model,
             scheduler: Some(scheduler),
+            aging_overrides: scheduler.aging_overrides,
             context: Some(context),
             stream: Some(stream),
             decode: Some(decode),
@@ -842,6 +843,7 @@ impl EngineBackend for HfExactBackend {
             .map_err(|source| internal(format!("scheduler metrics failed: {source}")))?;
         Ok(EngineMetricsSnapshot {
             scheduler: Some(scheduler),
+            aging_overrides: scheduler.aging_overrides,
             batch_shapes: None,
             prefix_cache: EnginePrefixCacheMetrics::from(&scheduler),
             allocation: Some(self.allocation()?),
@@ -916,6 +918,7 @@ impl EngineBackend for HfExactBackend {
             None => {
                 self.final_metrics = EngineMetricsSnapshot {
                     scheduler: final_scheduler,
+                    aging_overrides: final_scheduler.map_or(0, |s| s.aging_overrides),
                     batch_shapes: None,
                     prefix_cache: final_scheduler
                         .as_ref()

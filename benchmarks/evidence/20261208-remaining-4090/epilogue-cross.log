@@ -1,0 +1,327 @@
+warning: riley-cuda@0.1.0: riley-cuda: CUDA toolkit=/data/cuda-12.8.1 nvcc=/data/cuda-12.8.1/bin/nvcc
+warning: riley-cuda@0.1.0: riley-cuda: CUDA AOT architectures=89 (compile targets only; no runtime device detection)
+warning: riley-cuda@0.1.0: riley-cuda: cuBLASLt strategy=shared linker=/data/cuda-12.8.1/lib64/libcublasLt.so
+warning: riley-cuda@0.1.0: riley-cuda: CUDA Runtime strategy=shared linker=/data/cuda-12.8.1/lib64/libcudart.so
+warning: riley-cuda@0.1.0: riley-cuda: CUDA Driver linker=/data/cuda-12.8.1/targets/x86_64-linux/lib/stubs/libcuda.so
+   Compiling riley-cuda v0.1.0 (/data/psyche/riley-latency-20261207/scheduler-1208/src/crates/riley-cuda)
+    Finished `release` profile [optimized + debuginfo] target(s) in 48.57s
+     Running tests/gemm_bias_epilogue_ab_gpu.rs (target/release/deps/gemm_bias_epilogue_ab_gpu-cf4efd3fd2436e43)
+
+running 1 test
+n02b-bias-epilogue-cross-output case=q-proj-decode-m1 elements=2048 different_bf16=330
+n02b-bias-epilogue-ab-sample case=q-proj-decode-m1 round=1 strict_ms=0.017824000 fused_ms=0.012336000 order=ABBA
+n02b-bias-epilogue-ab-sample case=q-proj-decode-m1 round=2 strict_ms=0.012832000 fused_ms=0.011776000 order=ABBA
+n02b-bias-epilogue-ab-sample case=q-proj-decode-m1 round=3 strict_ms=0.012464000 fused_ms=0.012096000 order=ABBA
+n02b-bias-epilogue-ab-sample case=q-proj-decode-m1 round=4 strict_ms=0.012672000 fused_ms=0.011824000 order=ABBA
+n02b-bias-epilogue-ab-sample case=q-proj-decode-m1 round=5 strict_ms=0.012672000 fused_ms=0.011872000 order=ABBA
+n02b-bias-epilogue-ab-sample case=q-proj-decode-m1 round=6 strict_ms=0.012288000 fused_ms=0.011376000 order=ABBA
+n02b-bias-epilogue-ab-sample case=q-proj-decode-m1 round=7 strict_ms=0.013056000 fused_ms=0.011456000 order=ABBA
+n02b-bias-epilogue-ab-sample case=q-proj-decode-m1 round=8 strict_ms=0.012800000 fused_ms=0.011424000 order=ABBA
+n02b-bias-epilogue-ab-sample case=q-proj-decode-m1 round=9 strict_ms=0.012944000 fused_ms=0.011552000 order=ABBA
+n02b-bias-epilogue-ab-sample case=q-proj-decode-m1 round=10 strict_ms=0.012896000 fused_ms=0.011392000 order=ABBA
+n02b-bias-epilogue-ab-sample case=q-proj-decode-m1 round=11 strict_ms=0.012288000 fused_ms=0.011264000 order=ABBA
+n02b-bias-epilogue-ab-sample case=q-proj-decode-m1 round=12 strict_ms=0.012864000 fused_ms=0.011440000 order=ABBA
+n02b-bias-epilogue-ab-sample case=q-proj-decode-m1 round=13 strict_ms=0.012624000 fused_ms=0.011696000 order=ABBA
+n02b-bias-epilogue-ab-sample case=q-proj-decode-m1 round=14 strict_ms=0.012592000 fused_ms=0.011776000 order=ABBA
+n02b-bias-epilogue-ab-sample case=q-proj-decode-m1 round=15 strict_ms=0.012768000 fused_ms=0.011328000 order=ABBA
+n02b-bias-epilogue-ab-sample case=q-proj-decode-m1 round=16 strict_ms=0.012752000 fused_ms=0.011376000 order=ABBA
+n02b-bias-epilogue-ab-sample case=q-proj-decode-m1 round=17 strict_ms=0.012720000 fused_ms=0.011568000 order=ABBA
+n02b-bias-epilogue-ab-sample case=q-proj-decode-m1 round=18 strict_ms=0.012640000 fused_ms=0.011264000 order=ABBA
+n02b-bias-epilogue-ab-sample case=q-proj-decode-m1 round=19 strict_ms=0.012928000 fused_ms=0.012112000 order=ABBA
+n02b-bias-epilogue-ab-sample case=q-proj-decode-m1 round=20 strict_ms=0.012784000 fused_ms=0.011440000 order=ABBA
+n02b-bias-epilogue-ab-sample case=q-proj-decode-m1 round=21 strict_ms=0.012928000 fused_ms=0.011264000 order=ABBA
+n02b-bias-epilogue-ab-sample case=q-proj-decode-m1 round=22 strict_ms=0.013296000 fused_ms=0.011312000 order=ABBA
+n02b-bias-epilogue-ab-sample case=q-proj-decode-m1 round=23 strict_ms=0.013104000 fused_ms=0.011264000 order=ABBA
+n02b-bias-epilogue-ab-sample case=q-proj-decode-m1 round=24 strict_ms=0.012800000 fused_ms=0.011376000 order=ABBA
+n02b-bias-epilogue-ab-summary schema_version=1 case=q-proj-decode-m1 m=1 n=2048 k=2048 timing_scope=command_batch_cuda_event internal_warmups_per_backend=8 paired_rounds=24 paired_order=ABBA strict_median_ms=0.012792000 strict_p95_ms=0.013296000 fused_median_ms=0.011440000 fused_p95_ms=0.012112000 median_speedup_ratio=1.118181822 median_delta_ms=0.001352000 strict_algorithm_id=13 strict_tile_id=0 strict_stages_id=0 strict_workspace_bytes=0 fused_algorithm_id=13 fused_tile_id=0 fused_stages_id=0 fused_workspace_bytes=0 strict_output_repeated=true fused_output_repeated=true allocation_delta=0 strict_reduction_policy=strict-no-split-v1 fused_bias_contract=hf-module-qualified-v1 cuda_graph=false python_free=true full_model_serving=false vllm_comparison=false status=passed
+n02b-bias-epilogue-cross-output case=q-proj-batch-m8 elements=16384 different_bf16=3566
+n02b-bias-epilogue-ab-sample case=q-proj-batch-m8 round=1 strict_ms=0.020528000 fused_ms=0.015424000 order=ABBA
+n02b-bias-epilogue-ab-sample case=q-proj-batch-m8 round=2 strict_ms=0.015680000 fused_ms=0.015088000 order=ABBA
+n02b-bias-epilogue-ab-sample case=q-proj-batch-m8 round=3 strict_ms=0.016016000 fused_ms=0.014752000 order=ABBA
+n02b-bias-epilogue-ab-sample case=q-proj-batch-m8 round=4 strict_ms=0.015904000 fused_ms=0.015104000 order=ABBA
+n02b-bias-epilogue-ab-sample case=q-proj-batch-m8 round=5 strict_ms=0.016256000 fused_ms=0.014512000 order=ABBA
+n02b-bias-epilogue-ab-sample case=q-proj-batch-m8 round=6 strict_ms=0.015824000 fused_ms=0.014336000 order=ABBA
+n02b-bias-epilogue-ab-sample case=q-proj-batch-m8 round=7 strict_ms=0.015536000 fused_ms=0.014912000 order=ABBA
+n02b-bias-epilogue-ab-sample case=q-proj-batch-m8 round=8 strict_ms=0.016224000 fused_ms=0.014336000 order=ABBA
+n02b-bias-epilogue-ab-sample case=q-proj-batch-m8 round=9 strict_ms=0.015904000 fused_ms=0.014736000 order=ABBA
+n02b-bias-epilogue-ab-sample case=q-proj-batch-m8 round=10 strict_ms=0.015824000 fused_ms=0.014928000 order=ABBA
+n02b-bias-epilogue-ab-sample case=q-proj-batch-m8 round=11 strict_ms=0.015952000 fused_ms=0.014352000 order=ABBA
+n02b-bias-epilogue-ab-sample case=q-proj-batch-m8 round=12 strict_ms=0.015968000 fused_ms=0.014560000 order=ABBA
+n02b-bias-epilogue-ab-sample case=q-proj-batch-m8 round=13 strict_ms=0.016064000 fused_ms=0.014336000 order=ABBA
+n02b-bias-epilogue-ab-sample case=q-proj-batch-m8 round=14 strict_ms=0.016496000 fused_ms=0.014544000 order=ABBA
+n02b-bias-epilogue-ab-sample case=q-proj-batch-m8 round=15 strict_ms=0.015808000 fused_ms=0.015200000 order=ABBA
+n02b-bias-epilogue-ab-sample case=q-proj-batch-m8 round=16 strict_ms=0.015840000 fused_ms=0.014416000 order=ABBA
+n02b-bias-epilogue-ab-sample case=q-proj-batch-m8 round=17 strict_ms=0.016032000 fused_ms=0.014320000 order=ABBA
+n02b-bias-epilogue-ab-sample case=q-proj-batch-m8 round=18 strict_ms=0.015952000 fused_ms=0.014848000 order=ABBA
+n02b-bias-epilogue-ab-sample case=q-proj-batch-m8 round=19 strict_ms=0.015936000 fused_ms=0.014848000 order=ABBA
+n02b-bias-epilogue-ab-sample case=q-proj-batch-m8 round=20 strict_ms=0.016288000 fused_ms=0.014784000 order=ABBA
+n02b-bias-epilogue-ab-sample case=q-proj-batch-m8 round=21 strict_ms=0.016063999 fused_ms=0.014848000 order=ABBA
+n02b-bias-epilogue-ab-sample case=q-proj-batch-m8 round=22 strict_ms=0.015904000 fused_ms=0.014336000 order=ABBA
+n02b-bias-epilogue-ab-sample case=q-proj-batch-m8 round=23 strict_ms=0.016320000 fused_ms=0.014368000 order=ABBA
+n02b-bias-epilogue-ab-sample case=q-proj-batch-m8 round=24 strict_ms=0.016208000 fused_ms=0.014944000 order=ABBA
+n02b-bias-epilogue-ab-summary schema_version=1 case=q-proj-batch-m8 m=8 n=2048 k=2048 timing_scope=command_batch_cuda_event internal_warmups_per_backend=8 paired_rounds=24 paired_order=ABBA strict_median_ms=0.015960000 strict_p95_ms=0.016496000 fused_median_ms=0.014744000 fused_p95_ms=0.015200000 median_speedup_ratio=1.082474223 median_delta_ms=0.001216000 strict_algorithm_id=21 strict_tile_id=5 strict_stages_id=20 strict_workspace_bytes=0 fused_algorithm_id=21 fused_tile_id=5 fused_stages_id=20 fused_workspace_bytes=0 strict_output_repeated=true fused_output_repeated=true allocation_delta=0 strict_reduction_policy=strict-no-split-v1 fused_bias_contract=hf-module-qualified-v1 cuda_graph=false python_free=true full_model_serving=false vllm_comparison=false status=passed
+n02b-bias-epilogue-cross-output case=q-proj-batch-m32 elements=65536 different_bf16=12417
+n02b-bias-epilogue-ab-sample case=q-proj-batch-m32 round=1 strict_ms=0.025808000 fused_ms=0.025600000 order=ABBA
+n02b-bias-epilogue-ab-sample case=q-proj-batch-m32 round=2 strict_ms=0.021344000 fused_ms=0.019983999 order=ABBA
+n02b-bias-epilogue-ab-sample case=q-proj-batch-m32 round=3 strict_ms=0.020800000 fused_ms=0.019936000 order=ABBA
+n02b-bias-epilogue-ab-sample case=q-proj-batch-m32 round=4 strict_ms=0.021504000 fused_ms=0.019967999 order=ABBA
+n02b-bias-epilogue-ab-sample case=q-proj-batch-m32 round=5 strict_ms=0.021424000 fused_ms=0.019983999 order=ABBA
+n02b-bias-epilogue-ab-sample case=q-proj-batch-m32 round=6 strict_ms=0.021280000 fused_ms=0.020016000 order=ABBA
+n02b-bias-epilogue-ab-sample case=q-proj-batch-m32 round=7 strict_ms=0.020656000 fused_ms=0.019967999 order=ABBA
+n02b-bias-epilogue-ab-sample case=q-proj-batch-m32 round=8 strict_ms=0.021504000 fused_ms=0.020192000 order=ABBA
+n02b-bias-epilogue-ab-sample case=q-proj-batch-m32 round=9 strict_ms=0.021952000 fused_ms=0.020000000 order=ABBA
+n02b-bias-epilogue-ab-sample case=q-proj-batch-m32 round=10 strict_ms=0.020800000 fused_ms=0.019984000 order=ABBA
+n02b-bias-epilogue-ab-sample case=q-proj-batch-m32 round=11 strict_ms=0.020496000 fused_ms=0.020351999 order=ABBA
+n02b-bias-epilogue-ab-sample case=q-proj-batch-m32 round=12 strict_ms=0.021392000 fused_ms=0.019904000 order=ABBA
+n02b-bias-epilogue-ab-sample case=q-proj-batch-m32 round=13 strict_ms=0.021024000 fused_ms=0.019951999 order=ABBA
+n02b-bias-epilogue-ab-sample case=q-proj-batch-m32 round=14 strict_ms=0.021504000 fused_ms=0.020080000 order=ABBA
+n02b-bias-epilogue-ab-sample case=q-proj-batch-m32 round=15 strict_ms=0.021440000 fused_ms=0.019888001 order=ABBA
+n02b-bias-epilogue-ab-sample case=q-proj-batch-m32 round=16 strict_ms=0.020847999 fused_ms=0.020016000 order=ABBA
+n02b-bias-epilogue-ab-sample case=q-proj-batch-m32 round=17 strict_ms=0.020912000 fused_ms=0.020304000 order=ABBA
+n02b-bias-epilogue-ab-sample case=q-proj-batch-m32 round=18 strict_ms=0.020864001 fused_ms=0.020016001 order=ABBA
+n02b-bias-epilogue-ab-sample case=q-proj-batch-m32 round=19 strict_ms=0.021311999 fused_ms=0.019648001 order=ABBA
+n02b-bias-epilogue-ab-sample case=q-proj-batch-m32 round=20 strict_ms=0.021024000 fused_ms=0.021008000 order=ABBA
+n02b-bias-epilogue-ab-sample case=q-proj-batch-m32 round=21 strict_ms=0.020720000 fused_ms=0.020304000 order=ABBA
+n02b-bias-epilogue-ab-sample case=q-proj-batch-m32 round=22 strict_ms=0.021424000 fused_ms=0.019632000 order=ABBA
+n02b-bias-epilogue-ab-sample case=q-proj-batch-m32 round=23 strict_ms=0.021472000 fused_ms=0.019776000 order=ABBA
+n02b-bias-epilogue-ab-sample case=q-proj-batch-m32 round=24 strict_ms=0.021472000 fused_ms=0.019455999 order=ABBA
+n02b-bias-epilogue-ab-summary schema_version=1 case=q-proj-batch-m32 m=32 n=2048 k=2048 timing_scope=command_batch_cuda_event internal_warmups_per_backend=8 paired_rounds=24 paired_order=ABBA strict_median_ms=0.021327999 strict_p95_ms=0.021952000 fused_median_ms=0.019984000 fused_p95_ms=0.021008000 median_speedup_ratio=1.067253780 median_delta_ms=0.001344000 strict_algorithm_id=6 strict_tile_id=15 strict_stages_id=17 strict_workspace_bytes=0 fused_algorithm_id=6 fused_tile_id=15 fused_stages_id=17 fused_workspace_bytes=0 strict_output_repeated=true fused_output_repeated=true allocation_delta=0 strict_reduction_policy=strict-no-split-v1 fused_bias_contract=hf-module-qualified-v1 cuda_graph=false python_free=true full_model_serving=false vllm_comparison=false status=passed
+n02b-bias-epilogue-cross-output case=q-proj-prefill-m2048 elements=4194304 different_bf16=741906
+n02b-bias-epilogue-ab-sample case=q-proj-prefill-m2048 round=1 strict_ms=0.137280002 fused_ms=0.113024000 order=ABBA
+n02b-bias-epilogue-ab-sample case=q-proj-prefill-m2048 round=2 strict_ms=0.122239999 fused_ms=0.110975999 order=ABBA
+n02b-bias-epilogue-ab-sample case=q-proj-prefill-m2048 round=3 strict_ms=0.121855997 fused_ms=0.111120000 order=ABBA
+n02b-bias-epilogue-ab-sample case=q-proj-prefill-m2048 round=4 strict_ms=0.122159999 fused_ms=0.111216001 order=ABBA
+n02b-bias-epilogue-ab-sample case=q-proj-prefill-m2048 round=5 strict_ms=0.122640003 fused_ms=0.111471999 order=ABBA
+n02b-bias-epilogue-ab-sample case=q-proj-prefill-m2048 round=6 strict_ms=0.122256000 fused_ms=0.110992000 order=ABBA
+n02b-bias-epilogue-ab-sample case=q-proj-prefill-m2048 round=7 strict_ms=0.122335996 fused_ms=0.110640001 order=ABBA
+n02b-bias-epilogue-ab-sample case=q-proj-prefill-m2048 round=8 strict_ms=0.121855997 fused_ms=0.111536000 order=ABBA
+n02b-bias-epilogue-ab-sample case=q-proj-prefill-m2048 round=9 strict_ms=0.121887997 fused_ms=0.111232001 order=ABBA
+n02b-bias-epilogue-ab-sample case=q-proj-prefill-m2048 round=10 strict_ms=0.121887997 fused_ms=0.111024000 order=ABBA
+n02b-bias-epilogue-ab-sample case=q-proj-prefill-m2048 round=11 strict_ms=0.122047998 fused_ms=0.111088000 order=ABBA
+n02b-bias-epilogue-ab-sample case=q-proj-prefill-m2048 round=12 strict_ms=0.122304000 fused_ms=0.111455999 order=ABBA
+n02b-bias-epilogue-ab-sample case=q-proj-prefill-m2048 round=13 strict_ms=0.122031998 fused_ms=0.111024000 order=ABBA
+n02b-bias-epilogue-ab-sample case=q-proj-prefill-m2048 round=14 strict_ms=0.122384001 fused_ms=0.111264002 order=ABBA
+n02b-bias-epilogue-ab-sample case=q-proj-prefill-m2048 round=15 strict_ms=0.122480001 fused_ms=0.111056000 order=ABBA
+n02b-bias-epilogue-ab-sample case=q-proj-prefill-m2048 round=16 strict_ms=0.121903997 fused_ms=0.111184001 order=ABBA
+n02b-bias-epilogue-ab-sample case=q-proj-prefill-m2048 round=17 strict_ms=0.122879997 fused_ms=0.111232001 order=ABBA
+n02b-bias-epilogue-ab-sample case=q-proj-prefill-m2048 round=18 strict_ms=0.122272000 fused_ms=0.111104000 order=ABBA
+n02b-bias-epilogue-ab-sample case=q-proj-prefill-m2048 round=19 strict_ms=0.122272000 fused_ms=0.111216001 order=ABBA
+n02b-bias-epilogue-ab-sample case=q-proj-prefill-m2048 round=20 strict_ms=0.122847997 fused_ms=0.110992000 order=ABBA
+n02b-bias-epilogue-ab-sample case=q-proj-prefill-m2048 round=21 strict_ms=0.122239999 fused_ms=0.110832002 order=ABBA
+n02b-bias-epilogue-ab-sample case=q-proj-prefill-m2048 round=22 strict_ms=0.121855997 fused_ms=0.110927999 order=ABBA
+n02b-bias-epilogue-ab-sample case=q-proj-prefill-m2048 round=23 strict_ms=0.122223999 fused_ms=0.110975999 order=ABBA
+n02b-bias-epilogue-ab-sample case=q-proj-prefill-m2048 round=24 strict_ms=0.122031998 fused_ms=0.111024000 order=ABBA
+n02b-bias-epilogue-ab-summary schema_version=1 case=q-proj-prefill-m2048 m=2048 n=2048 k=2048 timing_scope=command_batch_cuda_event internal_warmups_per_backend=8 paired_rounds=24 paired_order=ABBA strict_median_ms=0.122239999 strict_p95_ms=0.122879997 fused_median_ms=0.111096000 fused_p95_ms=0.111536000 median_speedup_ratio=1.100309634 median_delta_ms=0.011143999 strict_algorithm_id=5 strict_tile_id=20 strict_stages_id=7 strict_workspace_bytes=0 fused_algorithm_id=5 fused_tile_id=20 fused_stages_id=7 fused_workspace_bytes=0 strict_output_repeated=true fused_output_repeated=true allocation_delta=0 strict_reduction_policy=strict-no-split-v1 fused_bias_contract=hf-module-qualified-v1 cuda_graph=false python_free=true full_model_serving=false vllm_comparison=false status=passed
+n02b-bias-epilogue-cross-output case=k-proj-decode-m1 elements=256 different_bf16=43
+n02b-bias-epilogue-ab-sample case=k-proj-decode-m1 round=1 strict_ms=0.013392000 fused_ms=0.007680000 order=ABBA
+n02b-bias-epilogue-ab-sample case=k-proj-decode-m1 round=2 strict_ms=0.008272000 fused_ms=0.006656000 order=ABBA
+n02b-bias-epilogue-ab-sample case=k-proj-decode-m1 round=3 strict_ms=0.008528000 fused_ms=0.006768000 order=ABBA
+n02b-bias-epilogue-ab-sample case=k-proj-decode-m1 round=4 strict_ms=0.008176000 fused_ms=0.006656000 order=ABBA
+n02b-bias-epilogue-ab-sample case=k-proj-decode-m1 round=5 strict_ms=0.008208000 fused_ms=0.007088000 order=ABBA
+n02b-bias-epilogue-ab-sample case=k-proj-decode-m1 round=6 strict_ms=0.008192000 fused_ms=0.006736000 order=ABBA
+n02b-bias-epilogue-ab-sample case=k-proj-decode-m1 round=7 strict_ms=0.008288000 fused_ms=0.006736000 order=ABBA
+n02b-bias-epilogue-ab-sample case=k-proj-decode-m1 round=8 strict_ms=0.008176000 fused_ms=0.006672000 order=ABBA
+n02b-bias-epilogue-ab-sample case=k-proj-decode-m1 round=9 strict_ms=0.008192000 fused_ms=0.006752000 order=ABBA
+n02b-bias-epilogue-ab-sample case=k-proj-decode-m1 round=10 strict_ms=0.008144000 fused_ms=0.007168000 order=ABBA
+n02b-bias-epilogue-ab-sample case=k-proj-decode-m1 round=11 strict_ms=0.008192000 fused_ms=0.006608000 order=ABBA
+n02b-bias-epilogue-ab-sample case=k-proj-decode-m1 round=12 strict_ms=0.007920000 fused_ms=0.006720000 order=ABBA
+n02b-bias-epilogue-ab-sample case=k-proj-decode-m1 round=13 strict_ms=0.008224000 fused_ms=0.006688000 order=ABBA
+n02b-bias-epilogue-ab-sample case=k-proj-decode-m1 round=14 strict_ms=0.008192000 fused_ms=0.006704000 order=ABBA
+n02b-bias-epilogue-ab-sample case=k-proj-decode-m1 round=15 strict_ms=0.008576000 fused_ms=0.007152000 order=ABBA
+n02b-bias-epilogue-ab-sample case=k-proj-decode-m1 round=16 strict_ms=0.008192000 fused_ms=0.006656000 order=ABBA
+n02b-bias-epilogue-ab-sample case=k-proj-decode-m1 round=17 strict_ms=0.008192000 fused_ms=0.006784000 order=ABBA
+n02b-bias-epilogue-ab-sample case=k-proj-decode-m1 round=18 strict_ms=0.008192000 fused_ms=0.006752000 order=ABBA
+n02b-bias-epilogue-ab-sample case=k-proj-decode-m1 round=19 strict_ms=0.008192000 fused_ms=0.006672000 order=ABBA
+n02b-bias-epilogue-ab-sample case=k-proj-decode-m1 round=20 strict_ms=0.008256000 fused_ms=0.006608000 order=ABBA
+n02b-bias-epilogue-ab-sample case=k-proj-decode-m1 round=21 strict_ms=0.008192000 fused_ms=0.018944000 order=ABBA
+n02b-bias-epilogue-ab-sample case=k-proj-decode-m1 round=22 strict_ms=0.008160000 fused_ms=0.006912000 order=ABBA
+n02b-bias-epilogue-ab-sample case=k-proj-decode-m1 round=23 strict_ms=0.008128000 fused_ms=0.006656000 order=ABBA
+n02b-bias-epilogue-ab-sample case=k-proj-decode-m1 round=24 strict_ms=0.008192000 fused_ms=0.006720000 order=ABBA
+n02b-bias-epilogue-ab-summary schema_version=1 case=k-proj-decode-m1 m=1 n=256 k=2048 timing_scope=command_batch_cuda_event internal_warmups_per_backend=8 paired_rounds=24 paired_order=ABBA strict_median_ms=0.008192000 strict_p95_ms=0.008576000 fused_median_ms=0.006728000 fused_p95_ms=0.007680000 median_speedup_ratio=1.217598114 median_delta_ms=0.001464000 strict_algorithm_id=13 strict_tile_id=0 strict_stages_id=0 strict_workspace_bytes=0 fused_algorithm_id=13 fused_tile_id=0 fused_stages_id=0 fused_workspace_bytes=0 strict_output_repeated=true fused_output_repeated=true allocation_delta=0 strict_reduction_policy=strict-no-split-v1 fused_bias_contract=hf-module-qualified-v1 cuda_graph=false python_free=true full_model_serving=false vllm_comparison=false status=passed
+n02b-bias-epilogue-cross-output case=k-proj-batch-m8 elements=2048 different_bf16=270
+n02b-bias-epilogue-ab-sample case=k-proj-batch-m8 round=1 strict_ms=0.019839999 fused_ms=0.014448000 order=ABBA
+n02b-bias-epilogue-ab-sample case=k-proj-batch-m8 round=2 strict_ms=0.015360000 fused_ms=0.014176000 order=ABBA
+n02b-bias-epilogue-ab-sample case=k-proj-batch-m8 round=3 strict_ms=0.015392000 fused_ms=0.014224000 order=ABBA
+n02b-bias-epilogue-ab-sample case=k-proj-batch-m8 round=4 strict_ms=0.015360000 fused_ms=0.013920000 order=ABBA
+n02b-bias-epilogue-ab-sample case=k-proj-batch-m8 round=5 strict_ms=0.015504000 fused_ms=0.013936000 order=ABBA
+n02b-bias-epilogue-ab-sample case=k-proj-batch-m8 round=6 strict_ms=0.015360000 fused_ms=0.014192000 order=ABBA
+n02b-bias-epilogue-ab-sample case=k-proj-batch-m8 round=7 strict_ms=0.015360000 fused_ms=0.013920000 order=ABBA
+n02b-bias-epilogue-ab-sample case=k-proj-batch-m8 round=8 strict_ms=0.015760000 fused_ms=0.014256000 order=ABBA
+n02b-bias-epilogue-ab-sample case=k-proj-batch-m8 round=9 strict_ms=0.015376000 fused_ms=0.014192000 order=ABBA
+n02b-bias-epilogue-ab-sample case=k-proj-batch-m8 round=10 strict_ms=0.015136000 fused_ms=0.013904000 order=ABBA
+n02b-bias-epilogue-ab-sample case=k-proj-batch-m8 round=11 strict_ms=0.015552000 fused_ms=0.014000000 order=ABBA
+n02b-bias-epilogue-ab-sample case=k-proj-batch-m8 round=12 strict_ms=0.015360000 fused_ms=0.013920000 order=ABBA
+n02b-bias-epilogue-ab-sample case=k-proj-batch-m8 round=13 strict_ms=0.015360000 fused_ms=0.013936000 order=ABBA
+n02b-bias-epilogue-ab-sample case=k-proj-batch-m8 round=14 strict_ms=0.015488000 fused_ms=0.013984000 order=ABBA
+n02b-bias-epilogue-ab-sample case=k-proj-batch-m8 round=15 strict_ms=0.015392000 fused_ms=0.015424000 order=ABBA
+n02b-bias-epilogue-ab-sample case=k-proj-batch-m8 round=16 strict_ms=0.015360000 fused_ms=0.015376000 order=ABBA
+n02b-bias-epilogue-ab-sample case=k-proj-batch-m8 round=17 strict_ms=0.015568000 fused_ms=0.014272000 order=ABBA
+n02b-bias-epilogue-ab-sample case=k-proj-batch-m8 round=18 strict_ms=0.015424000 fused_ms=0.013888000 order=ABBA
+n02b-bias-epilogue-ab-sample case=k-proj-batch-m8 round=19 strict_ms=0.015440000 fused_ms=0.013872000 order=ABBA
+n02b-bias-epilogue-ab-sample case=k-proj-batch-m8 round=20 strict_ms=0.015376000 fused_ms=0.013872000 order=ABBA
+n02b-bias-epilogue-ab-sample case=k-proj-batch-m8 round=21 strict_ms=0.015408000 fused_ms=0.013968000 order=ABBA
+n02b-bias-epilogue-ab-sample case=k-proj-batch-m8 round=22 strict_ms=0.015360000 fused_ms=0.013824000 order=ABBA
+n02b-bias-epilogue-ab-sample case=k-proj-batch-m8 round=23 strict_ms=0.015440000 fused_ms=0.014560000 order=ABBA
+n02b-bias-epilogue-ab-sample case=k-proj-batch-m8 round=24 strict_ms=0.015488000 fused_ms=0.013936000 order=ABBA
+n02b-bias-epilogue-ab-summary schema_version=1 case=k-proj-batch-m8 m=8 n=256 k=2048 timing_scope=command_batch_cuda_event internal_warmups_per_backend=8 paired_rounds=24 paired_order=ABBA strict_median_ms=0.015392000 strict_p95_ms=0.015760000 fused_median_ms=0.013976000 fused_p95_ms=0.015376000 median_speedup_ratio=1.101316531 median_delta_ms=0.001416000 strict_algorithm_id=21 strict_tile_id=5 strict_stages_id=20 strict_workspace_bytes=0 fused_algorithm_id=21 fused_tile_id=5 fused_stages_id=20 fused_workspace_bytes=0 strict_output_repeated=true fused_output_repeated=true allocation_delta=0 strict_reduction_policy=strict-no-split-v1 fused_bias_contract=hf-module-qualified-v1 cuda_graph=false python_free=true full_model_serving=false vllm_comparison=false status=passed
+n02b-bias-epilogue-cross-output case=k-proj-batch-m32 elements=8192 different_bf16=1234
+n02b-bias-epilogue-ab-sample case=k-proj-batch-m32 round=1 strict_ms=0.032848001 fused_ms=0.020512000 order=ABBA
+n02b-bias-epilogue-ab-sample case=k-proj-batch-m32 round=2 strict_ms=0.021024000 fused_ms=0.019103999 order=ABBA
+n02b-bias-epilogue-ab-sample case=k-proj-batch-m32 round=3 strict_ms=0.020560000 fused_ms=0.019455999 order=ABBA
+n02b-bias-epilogue-ab-sample case=k-proj-batch-m32 round=4 strict_ms=0.020575999 fused_ms=0.019408000 order=ABBA
+n02b-bias-epilogue-ab-sample case=k-proj-batch-m32 round=5 strict_ms=0.020479999 fused_ms=0.019056001 order=ABBA
+n02b-bias-epilogue-ab-sample case=k-proj-batch-m32 round=6 strict_ms=0.020800000 fused_ms=0.019392001 order=ABBA
+n02b-bias-epilogue-ab-sample case=k-proj-batch-m32 round=7 strict_ms=0.020704000 fused_ms=0.019375999 order=ABBA
+n02b-bias-epilogue-ab-sample case=k-proj-batch-m32 round=8 strict_ms=0.020479999 fused_ms=0.019007999 order=ABBA
+n02b-bias-epilogue-ab-sample case=k-proj-batch-m32 round=9 strict_ms=0.020896001 fused_ms=0.019455999 order=ABBA
+n02b-bias-epilogue-ab-sample case=k-proj-batch-m32 round=10 strict_ms=0.020896000 fused_ms=0.019312000 order=ABBA
+n02b-bias-epilogue-ab-sample case=k-proj-batch-m32 round=11 strict_ms=0.020912000 fused_ms=0.019376000 order=ABBA
+n02b-bias-epilogue-ab-sample case=k-proj-batch-m32 round=12 strict_ms=0.020896000 fused_ms=0.019135999 order=ABBA
+n02b-bias-epilogue-ab-sample case=k-proj-batch-m32 round=13 strict_ms=0.020768000 fused_ms=0.019664000 order=ABBA
+n02b-bias-epilogue-ab-sample case=k-proj-batch-m32 round=14 strict_ms=0.020944000 fused_ms=0.019135999 order=ABBA
+n02b-bias-epilogue-ab-sample case=k-proj-batch-m32 round=15 strict_ms=0.020575999 fused_ms=0.019520000 order=ABBA
+n02b-bias-epilogue-ab-sample case=k-proj-batch-m32 round=16 strict_ms=0.020847999 fused_ms=0.018992000 order=ABBA
+n02b-bias-epilogue-ab-sample case=k-proj-batch-m32 round=17 strict_ms=0.020575999 fused_ms=0.019040000 order=ABBA
+n02b-bias-epilogue-ab-sample case=k-proj-batch-m32 round=18 strict_ms=0.020831999 fused_ms=0.020479999 order=ABBA
+n02b-bias-epilogue-ab-sample case=k-proj-batch-m32 round=19 strict_ms=0.020591999 fused_ms=0.019408000 order=ABBA
+n02b-bias-epilogue-ab-sample case=k-proj-batch-m32 round=20 strict_ms=0.020479999 fused_ms=0.019056001 order=ABBA
+n02b-bias-epilogue-ab-sample case=k-proj-batch-m32 round=21 strict_ms=0.020912000 fused_ms=0.019455999 order=ABBA
+n02b-bias-epilogue-ab-sample case=k-proj-batch-m32 round=22 strict_ms=0.020976000 fused_ms=0.019408000 order=ABBA
+n02b-bias-epilogue-ab-sample case=k-proj-batch-m32 round=23 strict_ms=0.020560000 fused_ms=0.019135999 order=ABBA
+n02b-bias-epilogue-ab-sample case=k-proj-batch-m32 round=24 strict_ms=0.020479999 fused_ms=0.019056000 order=ABBA
+n02b-bias-epilogue-ab-summary schema_version=1 case=k-proj-batch-m32 m=32 n=256 k=2048 timing_scope=command_batch_cuda_event internal_warmups_per_backend=8 paired_rounds=24 paired_order=ABBA strict_median_ms=0.020784000 strict_p95_ms=0.021024000 fused_median_ms=0.019376000 fused_p95_ms=0.020479999 median_speedup_ratio=1.072667218 median_delta_ms=0.001408000 strict_algorithm_id=21 strict_tile_id=11 strict_stages_id=13 strict_workspace_bytes=0 fused_algorithm_id=21 fused_tile_id=11 fused_stages_id=13 fused_workspace_bytes=0 strict_output_repeated=true fused_output_repeated=true allocation_delta=0 strict_reduction_policy=strict-no-split-v1 fused_bias_contract=hf-module-qualified-v1 cuda_graph=false python_free=true full_model_serving=false vllm_comparison=false status=passed
+n02b-bias-epilogue-cross-output case=k-proj-prefill-m2048 elements=524288 different_bf16=89172
+n02b-bias-epilogue-ab-sample case=k-proj-prefill-m2048 round=1 strict_ms=0.029647999 fused_ms=0.022912000 order=ABBA
+n02b-bias-epilogue-ab-sample case=k-proj-prefill-m2048 round=2 strict_ms=0.024416001 fused_ms=0.021968001 order=ABBA
+n02b-bias-epilogue-ab-sample case=k-proj-prefill-m2048 round=3 strict_ms=0.024144000 fused_ms=0.021551999 order=ABBA
+n02b-bias-epilogue-ab-sample case=k-proj-prefill-m2048 round=4 strict_ms=0.024208000 fused_ms=0.021504000 order=ABBA
+n02b-bias-epilogue-ab-sample case=k-proj-prefill-m2048 round=5 strict_ms=0.024496000 fused_ms=0.021552000 order=ABBA
+n02b-bias-epilogue-ab-sample case=k-proj-prefill-m2048 round=6 strict_ms=0.024080000 fused_ms=0.021504000 order=ABBA
+n02b-bias-epilogue-ab-sample case=k-proj-prefill-m2048 round=7 strict_ms=0.023712000 fused_ms=0.021504000 order=ABBA
+n02b-bias-epilogue-ab-sample case=k-proj-prefill-m2048 round=8 strict_ms=0.024208000 fused_ms=0.021680000 order=ABBA
+n02b-bias-epilogue-ab-sample case=k-proj-prefill-m2048 round=9 strict_ms=0.024400000 fused_ms=0.022799999 order=ABBA
+n02b-bias-epilogue-ab-sample case=k-proj-prefill-m2048 round=10 strict_ms=0.024176000 fused_ms=0.021664000 order=ABBA
+n02b-bias-epilogue-ab-sample case=k-proj-prefill-m2048 round=11 strict_ms=0.024448000 fused_ms=0.021488000 order=ABBA
+n02b-bias-epilogue-ab-sample case=k-proj-prefill-m2048 round=12 strict_ms=0.024240000 fused_ms=0.021504000 order=ABBA
+n02b-bias-epilogue-ab-sample case=k-proj-prefill-m2048 round=13 strict_ms=0.023728000 fused_ms=0.021472000 order=ABBA
+n02b-bias-epilogue-ab-sample case=k-proj-prefill-m2048 round=14 strict_ms=0.024576001 fused_ms=0.021504000 order=ABBA
+n02b-bias-epilogue-ab-sample case=k-proj-prefill-m2048 round=15 strict_ms=0.024464000 fused_ms=0.021600001 order=ABBA
+n02b-bias-epilogue-ab-sample case=k-proj-prefill-m2048 round=16 strict_ms=0.024304000 fused_ms=0.021504000 order=ABBA
+n02b-bias-epilogue-ab-sample case=k-proj-prefill-m2048 round=17 strict_ms=0.024143999 fused_ms=0.021679999 order=ABBA
+n02b-bias-epilogue-ab-sample case=k-proj-prefill-m2048 round=18 strict_ms=0.024080000 fused_ms=0.022528000 order=ABBA
+n02b-bias-epilogue-ab-sample case=k-proj-prefill-m2048 round=19 strict_ms=0.024480000 fused_ms=0.022175999 order=ABBA
+n02b-bias-epilogue-ab-sample case=k-proj-prefill-m2048 round=20 strict_ms=0.024400000 fused_ms=0.022192000 order=ABBA
+n02b-bias-epilogue-ab-sample case=k-proj-prefill-m2048 round=21 strict_ms=0.024304000 fused_ms=0.021856000 order=ABBA
+n02b-bias-epilogue-ab-sample case=k-proj-prefill-m2048 round=22 strict_ms=0.024048001 fused_ms=0.021504000 order=ABBA
+n02b-bias-epilogue-ab-sample case=k-proj-prefill-m2048 round=23 strict_ms=0.024176001 fused_ms=0.021520000 order=ABBA
+n02b-bias-epilogue-ab-sample case=k-proj-prefill-m2048 round=24 strict_ms=0.024256000 fused_ms=0.021567999 order=ABBA
+n02b-bias-epilogue-ab-summary schema_version=1 case=k-proj-prefill-m2048 m=2048 n=256 k=2048 timing_scope=command_batch_cuda_event internal_warmups_per_backend=8 paired_rounds=24 paired_order=ABBA strict_median_ms=0.024248000 strict_p95_ms=0.024576001 fused_median_ms=0.021560000 fused_p95_ms=0.022799999 median_speedup_ratio=1.124675346 median_delta_ms=0.002688000 strict_algorithm_id=6 strict_tile_id=15 strict_stages_id=17 strict_workspace_bytes=0 fused_algorithm_id=6 fused_tile_id=15 fused_stages_id=17 fused_workspace_bytes=0 strict_output_repeated=true fused_output_repeated=true allocation_delta=0 strict_reduction_policy=strict-no-split-v1 fused_bias_contract=hf-module-qualified-v1 cuda_graph=false python_free=true full_model_serving=false vllm_comparison=false status=passed
+n02b-bias-epilogue-cross-output case=v-proj-decode-m1 elements=256 different_bf16=34
+n02b-bias-epilogue-ab-sample case=v-proj-decode-m1 round=1 strict_ms=0.011840000 fused_ms=0.007536000 order=ABBA
+n02b-bias-epilogue-ab-sample case=v-proj-decode-m1 round=2 strict_ms=0.008288000 fused_ms=0.007008000 order=ABBA
+n02b-bias-epilogue-ab-sample case=v-proj-decode-m1 round=3 strict_ms=0.008192000 fused_ms=0.008304000 order=ABBA
+n02b-bias-epilogue-ab-sample case=v-proj-decode-m1 round=4 strict_ms=0.008448000 fused_ms=0.007024000 order=ABBA
+n02b-bias-epilogue-ab-sample case=v-proj-decode-m1 round=5 strict_ms=0.008192000 fused_ms=0.006960000 order=ABBA
+n02b-bias-epilogue-ab-sample case=v-proj-decode-m1 round=6 strict_ms=0.008192000 fused_ms=0.006752000 order=ABBA
+n02b-bias-epilogue-ab-sample case=v-proj-decode-m1 round=7 strict_ms=0.008192000 fused_ms=0.006736000 order=ABBA
+n02b-bias-epilogue-ab-sample case=v-proj-decode-m1 round=8 strict_ms=0.008512000 fused_ms=0.006736000 order=ABBA
+n02b-bias-epilogue-ab-sample case=v-proj-decode-m1 round=9 strict_ms=0.008496000 fused_ms=0.006736000 order=ABBA
+n02b-bias-epilogue-ab-sample case=v-proj-decode-m1 round=10 strict_ms=0.008192000 fused_ms=0.006768000 order=ABBA
+n02b-bias-epilogue-ab-sample case=v-proj-decode-m1 round=11 strict_ms=0.008288000 fused_ms=0.007056000 order=ABBA
+n02b-bias-epilogue-ab-sample case=v-proj-decode-m1 round=12 strict_ms=0.007824000 fused_ms=0.006624000 order=ABBA
+n02b-bias-epilogue-ab-sample case=v-proj-decode-m1 round=13 strict_ms=0.008176000 fused_ms=0.007056000 order=ABBA
+n02b-bias-epilogue-ab-sample case=v-proj-decode-m1 round=14 strict_ms=0.008192000 fused_ms=0.006736000 order=ABBA
+n02b-bias-epilogue-ab-sample case=v-proj-decode-m1 round=15 strict_ms=0.008224000 fused_ms=0.006656000 order=ABBA
+n02b-bias-epilogue-ab-sample case=v-proj-decode-m1 round=16 strict_ms=0.008112000 fused_ms=0.006672000 order=ABBA
+n02b-bias-epilogue-ab-sample case=v-proj-decode-m1 round=17 strict_ms=0.008192000 fused_ms=0.006992000 order=ABBA
+n02b-bias-epilogue-ab-sample case=v-proj-decode-m1 round=18 strict_ms=0.008592000 fused_ms=0.007008000 order=ABBA
+n02b-bias-epilogue-ab-sample case=v-proj-decode-m1 round=19 strict_ms=0.008160000 fused_ms=0.006688000 order=ABBA
+n02b-bias-epilogue-ab-sample case=v-proj-decode-m1 round=20 strict_ms=0.008160000 fused_ms=0.006336000 order=ABBA
+n02b-bias-epilogue-ab-sample case=v-proj-decode-m1 round=21 strict_ms=0.007808000 fused_ms=0.006704000 order=ABBA
+n02b-bias-epilogue-ab-sample case=v-proj-decode-m1 round=22 strict_ms=0.008272000 fused_ms=0.006704000 order=ABBA
+n02b-bias-epilogue-ab-sample case=v-proj-decode-m1 round=23 strict_ms=0.007824000 fused_ms=0.006752000 order=ABBA
+n02b-bias-epilogue-ab-sample case=v-proj-decode-m1 round=24 strict_ms=0.008144000 fused_ms=0.006784000 order=ABBA
+n02b-bias-epilogue-ab-summary schema_version=1 case=v-proj-decode-m1 m=1 n=256 k=2048 timing_scope=command_batch_cuda_event internal_warmups_per_backend=8 paired_rounds=24 paired_order=ABBA strict_median_ms=0.008192000 strict_p95_ms=0.008592000 fused_median_ms=0.006752000 fused_p95_ms=0.007536000 median_speedup_ratio=1.213270147 median_delta_ms=0.001440000 strict_algorithm_id=13 strict_tile_id=0 strict_stages_id=0 strict_workspace_bytes=0 fused_algorithm_id=13 fused_tile_id=0 fused_stages_id=0 fused_workspace_bytes=0 strict_output_repeated=true fused_output_repeated=true allocation_delta=0 strict_reduction_policy=strict-no-split-v1 fused_bias_contract=hf-module-qualified-v1 cuda_graph=false python_free=true full_model_serving=false vllm_comparison=false status=passed
+n02b-bias-epilogue-cross-output case=v-proj-batch-m8 elements=2048 different_bf16=450
+n02b-bias-epilogue-ab-sample case=v-proj-batch-m8 round=1 strict_ms=0.018784000 fused_ms=0.014448000 order=ABBA
+n02b-bias-epilogue-ab-sample case=v-proj-batch-m8 round=2 strict_ms=0.015104000 fused_ms=0.014288000 order=ABBA
+n02b-bias-epilogue-ab-sample case=v-proj-batch-m8 round=3 strict_ms=0.015440000 fused_ms=0.014192000 order=ABBA
+n02b-bias-epilogue-ab-sample case=v-proj-batch-m8 round=4 strict_ms=0.015344000 fused_ms=0.014192000 order=ABBA
+n02b-bias-epilogue-ab-sample case=v-proj-batch-m8 round=5 strict_ms=0.015360000 fused_ms=0.013920000 order=ABBA
+n02b-bias-epilogue-ab-sample case=v-proj-batch-m8 round=6 strict_ms=0.015392000 fused_ms=0.014192000 order=ABBA
+n02b-bias-epilogue-ab-sample case=v-proj-batch-m8 round=7 strict_ms=0.015376000 fused_ms=0.013952000 order=ABBA
+n02b-bias-epilogue-ab-sample case=v-proj-batch-m8 round=8 strict_ms=0.016384000 fused_ms=0.013888000 order=ABBA
+n02b-bias-epilogue-ab-sample case=v-proj-batch-m8 round=9 strict_ms=0.015360000 fused_ms=0.013920000 order=ABBA
+n02b-bias-epilogue-ab-sample case=v-proj-batch-m8 round=10 strict_ms=0.015408000 fused_ms=0.013968000 order=ABBA
+n02b-bias-epilogue-ab-sample case=v-proj-batch-m8 round=11 strict_ms=0.015360000 fused_ms=0.013904000 order=ABBA
+n02b-bias-epilogue-ab-sample case=v-proj-batch-m8 round=12 strict_ms=0.015360000 fused_ms=0.014304000 order=ABBA
+n02b-bias-epilogue-ab-sample case=v-proj-batch-m8 round=13 strict_ms=0.015984001 fused_ms=0.014192000 order=ABBA
+n02b-bias-epilogue-ab-sample case=v-proj-batch-m8 round=14 strict_ms=0.015376000 fused_ms=0.014272000 order=ABBA
+n02b-bias-epilogue-ab-sample case=v-proj-batch-m8 round=15 strict_ms=0.015376000 fused_ms=0.013888000 order=ABBA
+n02b-bias-epilogue-ab-sample case=v-proj-batch-m8 round=16 strict_ms=0.015328000 fused_ms=0.014176000 order=ABBA
+n02b-bias-epilogue-ab-sample case=v-proj-batch-m8 round=17 strict_ms=0.015408000 fused_ms=0.013904000 order=ABBA
+n02b-bias-epilogue-ab-sample case=v-proj-batch-m8 round=18 strict_ms=0.015360000 fused_ms=0.014176000 order=ABBA
+n02b-bias-epilogue-ab-sample case=v-proj-batch-m8 round=19 strict_ms=0.015376000 fused_ms=0.013856000 order=ABBA
+n02b-bias-epilogue-ab-sample case=v-proj-batch-m8 round=20 strict_ms=0.015695999 fused_ms=0.014208000 order=ABBA
+n02b-bias-epilogue-ab-sample case=v-proj-batch-m8 round=21 strict_ms=0.015360000 fused_ms=0.013936000 order=ABBA
+n02b-bias-epilogue-ab-sample case=v-proj-batch-m8 round=22 strict_ms=0.015792000 fused_ms=0.014208000 order=ABBA
+n02b-bias-epilogue-ab-sample case=v-proj-batch-m8 round=23 strict_ms=0.015888000 fused_ms=0.013920000 order=ABBA
+n02b-bias-epilogue-ab-sample case=v-proj-batch-m8 round=24 strict_ms=0.015360000 fused_ms=0.014016000 order=ABBA
+n02b-bias-epilogue-ab-summary schema_version=1 case=v-proj-batch-m8 m=8 n=256 k=2048 timing_scope=command_batch_cuda_event internal_warmups_per_backend=8 paired_rounds=24 paired_order=ABBA strict_median_ms=0.015376000 strict_p95_ms=0.016384000 fused_median_ms=0.014096000 fused_p95_ms=0.014304000 median_speedup_ratio=1.090805884 median_delta_ms=0.001280000 strict_algorithm_id=21 strict_tile_id=5 strict_stages_id=20 strict_workspace_bytes=0 fused_algorithm_id=21 fused_tile_id=5 fused_stages_id=20 fused_workspace_bytes=0 strict_output_repeated=true fused_output_repeated=true allocation_delta=0 strict_reduction_policy=strict-no-split-v1 fused_bias_contract=hf-module-qualified-v1 cuda_graph=false python_free=true full_model_serving=false vllm_comparison=false status=passed
+n02b-bias-epilogue-cross-output case=v-proj-batch-m32 elements=8192 different_bf16=1587
+n02b-bias-epilogue-ab-sample case=v-proj-batch-m32 round=1 strict_ms=0.024960000 fused_ms=0.019664000 order=ABBA
+n02b-bias-epilogue-ab-sample case=v-proj-batch-m32 round=2 strict_ms=0.020479999 fused_ms=0.019040000 order=ABBA
+n02b-bias-epilogue-ab-sample case=v-proj-batch-m32 round=3 strict_ms=0.020479999 fused_ms=0.019536000 order=ABBA
+n02b-bias-epilogue-ab-sample case=v-proj-batch-m32 round=4 strict_ms=0.020479999 fused_ms=0.019040000 order=ABBA
+n02b-bias-epilogue-ab-sample case=v-proj-batch-m32 round=5 strict_ms=0.020576000 fused_ms=0.019152000 order=ABBA
+n02b-bias-epilogue-ab-sample case=v-proj-batch-m32 round=6 strict_ms=0.020496000 fused_ms=0.019328000 order=ABBA
+n02b-bias-epilogue-ab-sample case=v-proj-batch-m32 round=7 strict_ms=0.020800000 fused_ms=0.019359999 order=ABBA
+n02b-bias-epilogue-ab-sample case=v-proj-batch-m32 round=8 strict_ms=0.020576000 fused_ms=0.018975999 order=ABBA
+n02b-bias-epilogue-ab-sample case=v-proj-batch-m32 round=9 strict_ms=0.020512000 fused_ms=0.019375999 order=ABBA
+n02b-bias-epilogue-ab-sample case=v-proj-batch-m32 round=10 strict_ms=0.020479999 fused_ms=0.019312000 order=ABBA
+n02b-bias-epilogue-ab-sample case=v-proj-batch-m32 round=11 strict_ms=0.020591999 fused_ms=0.019024000 order=ABBA
+n02b-bias-epilogue-ab-sample case=v-proj-batch-m32 round=12 strict_ms=0.020816000 fused_ms=0.019040000 order=ABBA
+n02b-bias-epilogue-ab-sample case=v-proj-batch-m32 round=13 strict_ms=0.020624000 fused_ms=0.019007999 order=ABBA
+n02b-bias-epilogue-ab-sample case=v-proj-batch-m32 round=14 strict_ms=0.021728000 fused_ms=0.019440000 order=ABBA
+n02b-bias-epilogue-ab-sample case=v-proj-batch-m32 round=15 strict_ms=0.020560000 fused_ms=0.019424000 order=ABBA
+n02b-bias-epilogue-ab-sample case=v-proj-batch-m32 round=16 strict_ms=0.020479999 fused_ms=0.019056001 order=ABBA
+n02b-bias-epilogue-ab-sample case=v-proj-batch-m32 round=17 strict_ms=0.020592000 fused_ms=0.019455999 order=ABBA
+n02b-bias-epilogue-ab-sample case=v-proj-batch-m32 round=18 strict_ms=0.020479999 fused_ms=0.019455999 order=ABBA
+n02b-bias-epilogue-ab-sample case=v-proj-batch-m32 round=19 strict_ms=0.020864000 fused_ms=0.019312000 order=ABBA
+n02b-bias-epilogue-ab-sample case=v-proj-batch-m32 round=20 strict_ms=0.020671999 fused_ms=0.019040000 order=ABBA
+n02b-bias-epilogue-ab-sample case=v-proj-batch-m32 round=21 strict_ms=0.020479999 fused_ms=0.019024000 order=ABBA
+n02b-bias-epilogue-ab-sample case=v-proj-batch-m32 round=22 strict_ms=0.020576000 fused_ms=0.018975999 order=ABBA
+n02b-bias-epilogue-ab-sample case=v-proj-batch-m32 round=23 strict_ms=0.020928000 fused_ms=0.019359999 order=ABBA
+n02b-bias-epilogue-ab-sample case=v-proj-batch-m32 round=24 strict_ms=0.020479999 fused_ms=0.019072000 order=ABBA
+n02b-bias-epilogue-ab-summary schema_version=1 case=v-proj-batch-m32 m=32 n=256 k=2048 timing_scope=command_batch_cuda_event internal_warmups_per_backend=8 paired_rounds=24 paired_order=ABBA strict_median_ms=0.020576000 strict_p95_ms=0.021728000 fused_median_ms=0.019232000 fused_p95_ms=0.019536000 median_speedup_ratio=1.069883552 median_delta_ms=0.001344000 strict_algorithm_id=21 strict_tile_id=11 strict_stages_id=13 strict_workspace_bytes=0 fused_algorithm_id=21 fused_tile_id=11 fused_stages_id=13 fused_workspace_bytes=0 strict_output_repeated=true fused_output_repeated=true allocation_delta=0 strict_reduction_policy=strict-no-split-v1 fused_bias_contract=hf-module-qualified-v1 cuda_graph=false python_free=true full_model_serving=false vllm_comparison=false status=passed
+n02b-bias-epilogue-cross-output case=v-proj-prefill-m2048 elements=524288 different_bf16=82220
+n02b-bias-epilogue-ab-sample case=v-proj-prefill-m2048 round=1 strict_ms=0.028399999 fused_ms=0.022576000 order=ABBA
+n02b-bias-epilogue-ab-sample case=v-proj-prefill-m2048 round=2 strict_ms=0.023824000 fused_ms=0.021488000 order=ABBA
+n02b-bias-epilogue-ab-sample case=v-proj-prefill-m2048 round=3 strict_ms=0.024176001 fused_ms=0.021632000 order=ABBA
+n02b-bias-epilogue-ab-sample case=v-proj-prefill-m2048 round=4 strict_ms=0.023920001 fused_ms=0.021504000 order=ABBA
+n02b-bias-epilogue-ab-sample case=v-proj-prefill-m2048 round=5 strict_ms=0.024288000 fused_ms=0.021520000 order=ABBA
+n02b-bias-epilogue-ab-sample case=v-proj-prefill-m2048 round=6 strict_ms=0.024480000 fused_ms=0.021536000 order=ABBA
+n02b-bias-epilogue-ab-sample case=v-proj-prefill-m2048 round=7 strict_ms=0.025184000 fused_ms=0.021504000 order=ABBA
+n02b-bias-epilogue-ab-sample case=v-proj-prefill-m2048 round=8 strict_ms=0.024176000 fused_ms=0.021504000 order=ABBA
+n02b-bias-epilogue-ab-sample case=v-proj-prefill-m2048 round=9 strict_ms=0.023648000 fused_ms=0.021504000 order=ABBA
+n02b-bias-epilogue-ab-sample case=v-proj-prefill-m2048 round=10 strict_ms=0.024240000 fused_ms=0.021504000 order=ABBA
+n02b-bias-epilogue-ab-sample case=v-proj-prefill-m2048 round=11 strict_ms=0.024224000 fused_ms=0.021504000 order=ABBA
+n02b-bias-epilogue-ab-sample case=v-proj-prefill-m2048 round=12 strict_ms=0.023984000 fused_ms=0.021472000 order=ABBA
+n02b-bias-epilogue-ab-sample case=v-proj-prefill-m2048 round=13 strict_ms=0.024384000 fused_ms=0.021648000 order=ABBA
+n02b-bias-epilogue-ab-sample case=v-proj-prefill-m2048 round=14 strict_ms=0.024576001 fused_ms=0.021616000 order=ABBA
+n02b-bias-epilogue-ab-sample case=v-proj-prefill-m2048 round=15 strict_ms=0.024112000 fused_ms=0.021152000 order=ABBA
+n02b-bias-epilogue-ab-sample case=v-proj-prefill-m2048 round=16 strict_ms=0.024576001 fused_ms=0.021488000 order=ABBA
+n02b-bias-epilogue-ab-sample case=v-proj-prefill-m2048 round=17 strict_ms=0.024576001 fused_ms=0.021520000 order=ABBA
+n02b-bias-epilogue-ab-sample case=v-proj-prefill-m2048 round=18 strict_ms=0.024544001 fused_ms=0.021552000 order=ABBA
+n02b-bias-epilogue-ab-sample case=v-proj-prefill-m2048 round=19 strict_ms=0.024544001 fused_ms=0.021472000 order=ABBA
+n02b-bias-epilogue-ab-sample case=v-proj-prefill-m2048 round=20 strict_ms=0.024496000 fused_ms=0.021472000 order=ABBA
+n02b-bias-epilogue-ab-sample case=v-proj-prefill-m2048 round=21 strict_ms=0.024576001 fused_ms=0.021472000 order=ABBA
+n02b-bias-epilogue-ab-sample case=v-proj-prefill-m2048 round=22 strict_ms=0.024528001 fused_ms=0.021823999 order=ABBA
+n02b-bias-epilogue-ab-sample case=v-proj-prefill-m2048 round=23 strict_ms=0.024560001 fused_ms=0.021472000 order=ABBA
+n02b-bias-epilogue-ab-sample case=v-proj-prefill-m2048 round=24 strict_ms=0.024576001 fused_ms=0.021823999 order=ABBA
+n02b-bias-epilogue-ab-summary schema_version=1 case=v-proj-prefill-m2048 m=2048 n=256 k=2048 timing_scope=command_batch_cuda_event internal_warmups_per_backend=8 paired_rounds=24 paired_order=ABBA strict_median_ms=0.024488000 strict_p95_ms=0.025184000 fused_median_ms=0.021504000 fused_p95_ms=0.021823999 median_speedup_ratio=1.138764899 median_delta_ms=0.002984000 strict_algorithm_id=6 strict_tile_id=15 strict_stages_id=17 strict_workspace_bytes=0 fused_algorithm_id=6 fused_tile_id=15 fused_stages_id=17 fused_workspace_bytes=0 strict_output_repeated=true fused_output_repeated=true allocation_delta=0 strict_reduction_policy=strict-no-split-v1 fused_bias_contract=hf-module-qualified-v1 cuda_graph=false python_free=true full_model_serving=false vllm_comparison=false status=passed
+n02b-bias-epilogue-ab-complete cases=12 paired_rounds=24 timing_scope=command_batch_cuda_event full_model_serving=false vllm_comparison=false performance_claim_eligible=false
+test qwen2_5_3b_fused_bias_epilogue_paired_cuda_event_control ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.34s
+

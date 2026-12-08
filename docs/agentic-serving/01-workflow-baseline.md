@@ -1,8 +1,11 @@
 # 01. 에이전트 워크플로 기준선
 
+> Historical run instructions. Use the tooling from the revision recorded by
+> the run. See the [pre-migration tree](https://github.com/hkjeon13/riley/tree/596973bf4146a5f7615a77dcb9295ed319b3bb0f).
+
 [전체 이정표](README.md) · 다음 단계 [이력 재사용과 신규 prefill](02-prefill-and-reuse.md)
 
-**시작 조건과 목적.** 현재 Riley의 단일 GPU 서빙과 기존 도구 호출 API에서 출발한다. 중간 단계의 단축이 최종 답변에 도달하는지 확인할 기준선을 만든다. 첫 기능 검증 모델로 기존 도구 왕복 결과가 있는 Qwen2.5-7B-Instruct를 제안한다. Coder-14B는 기존 성능 현상 재현에 사용하고, 모델 간 절대시간은 따로 보고한다. [도구 호출 실측](../serving-validation.md) · [기존 왕복 검사](../../benchmarks/live/api_check.py)
+**시작 조건과 목적.** 현재 Riley의 단일 GPU 서빙과 기존 도구 호출 API에서 출발한다. 중간 단계의 단축이 최종 답변에 도달하는지 확인할 기준선을 만든다. 첫 기능 검증 모델로 기존 도구 왕복 결과가 있는 Qwen2.5-7B-Instruct를 제안한다. Coder-14B는 기존 성능 현상 재현에 사용하고, 모델 간 절대시간은 따로 보고한다. [도구 호출 실측](../serving-validation.md) · [기존 왕복 검사](https://github.com/hkjeon13/riley/blob/596973bf4146a5f7615a77dcb9295ed319b3bb0f/benchmarks/live/api_check.py)
 
 ## 이번에 확인한 출발점
 
@@ -47,9 +50,9 @@ Qwen2.5-7B-Instruct BF16, A100-SXM4-40GB 한 장, 동일 가중치와 KV 4,096�
 
 ### 도구 호출 중 앱이 직접 결정할 수 있는 단계
 
-Coder 카탈로그 부하의 `list_reports`는 이름이 지정됐고 인자는 빈 객체 하나다. `read_reports` 역시 이름이 지정됐고 두 필드는 각각 한 문자열만 허용한다. 기본 재생은 두 번 모두 모델을 부른다. 앱이 이 단계의 실행을 명시적으로 맡는 경우 재생 CLI의 `--dispatch-fixed-tools`를 선택할 수 있다. 로컬 단계에서는 별도 호출 ID를 만들고 실제 도구를 실행한다. 두 번째 실행 전에는 앞선 도구가 해당 보고서를 실제로 반환했는지 확인한다. 앱에 선택지가 남은 단계는 모델 경로를 따른다. 로그에서 앱의 호출 ID와 서버가 발급한 모델 응답 ID를 구별하며, prefix 통계에는 실제 모델 요청만 넣는다. [재생 클라이언트](../../benchmarks/live/agent_workflow.py) · [지원하는 스키마](../../benchmarks/live/agent_tool_plan.py)
+Coder 카탈로그 부하의 `list_reports`는 이름이 지정됐고 인자는 빈 객체 하나다. `read_reports` 역시 이름이 지정됐고 두 필드는 각각 한 문자열만 허용한다. 기본 재생은 두 번 모두 모델을 부른다. 앱이 이 단계의 실행을 명시적으로 맡는 경우 재생 CLI의 `--dispatch-fixed-tools`를 선택할 수 있다. 로컬 단계에서는 별도 호출 ID를 만들고 실제 도구를 실행한다. 두 번째 실행 전에는 앞선 도구가 해당 보고서를 실제로 반환했는지 확인한다. 앱에 선택지가 남은 단계는 모델 경로를 따른다. 로그에서 앱의 호출 ID와 서버가 발급한 모델 응답 ID를 구별하며, prefix 통계에는 실제 모델 요청만 넣는다. [재생 클라이언트](https://github.com/hkjeon13/riley/blob/596973bf4146a5f7615a77dcb9295ed319b3bb0f/benchmarks/live/agent_workflow.py) · [지원하는 스키마](https://github.com/hkjeon13/riley/blob/596973bf4146a5f7615a77dcb9295ed319b3bb0f/benchmarks/live/agent_tool_plan.py)
 
-A100 두 장에서 얻은 88개 작업(44개 입력을 두 번 실행)의 원본으로 확인했다. 공개 클라이언트의 선택 경로에서 도구 두 개를 실행하고 최종 전송 직전의 요청을 캡처했다. 176개 도구의 이름·인자·반환 데이터가 기존 모델 경로와 일치했다. 새 호출 ID를 사용해도 Coder 체크포인트로 렌더링한 최종 입력의 **토큰 ID 전체가 88/88건 같았다**. 포화 부하의 긴 작업에서 기존 두 중간 모델 요청을 기다린 시간의 합계 중앙값은 GPU별 3.22·3.32초였다. 이 값에는 다른 요청을 기다린 시간도 들어간다. 새 경로의 실시간 단축량은 GPU에서 별도로 측정해야 한다. [작업별 토큰 검산](../../benchmarks/evidence/20261124-agentic-serving/coder-named-steps-verified.json) · [폴백·실행 순서·지표 회귀 검사](../../benchmarks/evidence/20261124-agentic-serving/test_coder_named_steps.py)
+A100 두 장에서 얻은 88개 작업(44개 입력을 두 번 실행)의 원본으로 확인했다. 공개 클라이언트의 선택 경로에서 도구 두 개를 실행하고 최종 전송 직전의 요청을 캡처했다. 176개 도구의 이름·인자·반환 데이터가 기존 모델 경로와 일치했다. 새 호출 ID를 사용해도 Coder 체크포인트로 렌더링한 최종 입력의 **토큰 ID 전체가 88/88건 같았다**. 포화 부하의 긴 작업에서 기존 두 중간 모델 요청을 기다린 시간의 합계 중앙값은 GPU별 3.22·3.32초였다. 이 값에는 다른 요청을 기다린 시간도 들어간다. 새 경로의 실시간 단축량은 GPU에서 별도로 측정해야 한다. [작업별 토큰 검산](../../benchmarks/evidence/20261124-agentic-serving/coder-named-steps-verified.json) · [폴백·실행 순서·지표 회귀 검사](https://github.com/hkjeon13/riley/blob/596973bf4146a5f7615a77dcb9295ed319b3bb0f/benchmarks/evidence/20261124-agentic-serving/test_coder_named_steps.py)
 
 ### 앱 직접 실행 후 Coder 체크포인트의 실제 최종 답변
 
@@ -69,7 +72,7 @@ A100 두 장에서 얻은 88개 작업(44개 입력을 두 번 실행)의 원본
 
 ## 도구에서 확인한 수치로 최종 답변을 시작하는 실험
 
-보고서 두 개의 수치와 출처가 이미 반환된 시점에 앱이 첫 세 문장과, 두 측정값 바로 뒤에 출처를 붙인 설명의 첫 문장을 구성했다. 최종 요청의 새 선택 필드 `riley_assistant_prefix`에 이 문자열을 넣으면 Riley가 모델의 채팅 템플릿 끝에 이어 붙여 한 번에 토큰화한다. 서버는 이후 모델이 생성한 접미부를 스트리밍하고 앱이 전체 답변을 조립한다. 이 비교에서 첫 콘텐츠 타임스탬프는 모델이 생성한 접미부의 첫 SSE다. 수치가 없거나 두 레코드가 중복되거나 도구 호출 ID가 일치하지 않으면 앱은 전체 답변 생성을 사용한다. [API 계약](../api.md) · [실제 도구 반환값을 읽는 앱 예시](../../benchmarks/evidence/20261124-agentic-serving/report_answer_prefix.py)
+보고서 두 개의 수치와 출처가 이미 반환된 시점에 앱이 첫 세 문장과, 두 측정값 바로 뒤에 출처를 붙인 설명의 첫 문장을 구성했다. 최종 요청의 새 선택 필드 `riley_assistant_prefix`에 이 문자열을 넣으면 Riley가 모델의 채팅 템플릿 끝에 이어 붙여 한 번에 토큰화한다. 서버는 이후 모델이 생성한 접미부를 스트리밍하고 앱이 전체 답변을 조립한다. 이 비교에서 첫 콘텐츠 타임스탬프는 모델이 생성한 접미부의 첫 SSE다. 수치가 없거나 두 레코드가 중복되거나 도구 호출 ID가 일치하지 않으면 앱은 전체 답변 생성을 사용한다. [API 계약](../api.md) · [실제 도구 반환값을 읽는 앱 예시](https://github.com/hkjeon13/riley/blob/596973bf4146a5f7615a77dcb9295ed319b3bb0f/benchmarks/evidence/20261124-agentic-serving/report_answer_prefix.py)
 
 | Coder-7B CPU FP32. 긴 이력 / 빈 이력 | 입력 토큰 | 모델 생성 토큰 | 설명 단어 수 | 지정 첫 세 문장과 측정값별 인용을 함께 준수 |
 |---|---:|---:|---:|---:|

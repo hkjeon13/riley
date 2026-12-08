@@ -1,0 +1,85 @@
+{
+  "question_rows_identical": 1319,
+  "fields_hashed": [
+    "index",
+    "request_sha256",
+    "prompt_ids_sha256",
+    "output_ids_sha256",
+    "text_sha256",
+    "predicted",
+    "correct",
+    "finish_reason"
+  ],
+  "base": {
+    "status": "passed",
+    "scope": "full",
+    "questions": 1319,
+    "accuracy": 0.04473085670962851,
+    "errors": 0,
+    "correct": 59,
+    "protocol": {
+      "shots": 4,
+      "max_tokens": 256,
+      "temperature": 0,
+      "stop": [
+        "Question:"
+      ],
+      "concurrency": 32,
+      "scoring": "historical-last-number",
+      "return_token_ids": true
+    },
+    "dataset_verified": true,
+    "dataset": {
+      "train": {
+        "sha256": "17f347dc51477c50d4efb83959dbb7c56297aba886e5544ee2aaed3024813465",
+        "rows": 7473
+      },
+      "test": {
+        "sha256": "3730d312f6e3440559ace48831e51066acaca737f6eabec99bccb9e4b3c39d14",
+        "rows": 1319
+      }
+    },
+    "row_digest": "0416d190fcf868be13b38a8c68eede62c98349d1e36815530aea642f1b714839"
+  },
+  "cand": {
+    "status": "passed",
+    "scope": "full",
+    "questions": 1319,
+    "accuracy": 0.04473085670962851,
+    "errors": 0,
+    "correct": 59,
+    "protocol": {
+      "shots": 4,
+      "max_tokens": 256,
+      "temperature": 0,
+      "stop": [
+        "Question:"
+      ],
+      "concurrency": 32,
+      "scoring": "historical-last-number",
+      "return_token_ids": true
+    },
+    "dataset_verified": true,
+    "dataset": {
+      "train": {
+        "sha256": "17f347dc51477c50d4efb83959dbb7c56297aba886e5544ee2aaed3024813465",
+        "rows": 7473
+      },
+      "test": {
+        "sha256": "3730d312f6e3440559ace48831e51066acaca737f6eabec99bccb9e4b3c39d14",
+        "rows": 1319
+      }
+    },
+    "row_digest": "0416d190fcf868be13b38a8c68eede62c98349d1e36815530aea642f1b714839"
+  },
+  "structured_parity-cand": [
+    "{\"requests\": 32, \"identical\": 32}"
+  ],
+  "logprob_parity-cand": [
+    "{\"requests\": 80, \"identical\": 80, \"with_logprobs\": 64}"
+  ],
+  "long": [
+    "C8 exact tokens, text and finish: 54/54",
+    "C32 exact tokens, text and finish: 54/54"
+  ]
+}

@@ -1,0 +1,26 @@
+   Compiling proc-macro2 v1.0.107
+   Compiling tinyvec_macros v0.1.1
+   Compiling unicode-ident v1.0.24
+   Compiling quote v1.0.47
+   Compiling riley-cuda v0.1.0 (/data/psyche/riley-latency-20261207/followup-mixed-cpu/src/crates/riley-cuda)
+   Compiling riley-tensor v0.1.0 (/data/psyche/riley-latency-20261207/followup-mixed-cpu/src/crates/riley-tensor)
+   Compiling serde_core v1.0.228
+   Compiling tinyvec v1.12.0
+   Compiling unicode-normalization v0.1.25
+   Compiling syn v2.0.119
+   Compiling serde v1.0.228
+   Compiling serde_json v1.0.145
+   Compiling riley-model v0.1.0 (/data/psyche/riley-latency-20261207/followup-mixed-cpu/src/crates/riley-model)
+   Compiling riley-runtime v0.1.0 (/data/psyche/riley-latency-20261207/followup-mixed-cpu/src/crates/riley-runtime)
+    Finished `release` profile [optimized + debuginfo] target(s) in 20.14s
+     Running unittests src/lib.rs (target/release/deps/riley_runtime-f8e3f4fee79be8f4)
+
+running 1 test
+top_p 0.9: ordering 2.61 ms/row (comparator sort 10.87); whole pass 0.71 ms/row
+top_k 50: ordering 0.39 ms/row (comparator sort 10.55); whole pass 0.68 ms/row
+top_k 50, top_p 0.9: ordering 0.38 ms/row (comparator sort 10.70); whole pass 0.70 ms/row
+neither: ordering 2.52 ms/row (comparator sort 10.65); whole pass 1.67 ms/row
+test sampling::tests::candidate_ordering_speed ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 298 filtered out; finished in 1.06s
+

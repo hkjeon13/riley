@@ -1,5 +1,8 @@
 # RC3 Gate E execution-closure manifest v1
 
+> Historical run instructions. Use the tooling from the revision recorded by
+> the run. See the [pre-migration tree](https://github.com/hkjeon13/riley/tree/596973bf4146a5f7615a77dcb9295ed319b3bb0f).
+
 ## Status and scope
 
 `gate_e_execution_closure_contract_v1.py` is a **pure canonical-byte

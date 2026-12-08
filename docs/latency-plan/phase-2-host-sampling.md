@@ -10,7 +10,7 @@
   - [x] 구현: 스텝은 GPU greedy(그래프 재생)로 두고, 샘플링·penalty·종료 토큰 마스크가 있는 행만 자기 logits 행을 `download_greedy_row_logits`로 받아 CPU sampler로 보낸다. graph-owned `decode_graph` 모드는 행을 돌려받을 수 없어 기존 스텝 단위 규칙을 유지한다 — `sampling_selection_for_plan`, `device_token`, [engine.rs](../../crates/riley-server/src/engine.rs) (2026-12-07)
   - [x] 부수 효과: C02 감사 레인의 "요청 때문에 스텝 전체가 CPU로 간 경우(request-induced fallback)" 이벤트가 더 이상 생기지 않는다. 스텝이 CPU로 가지 않기 때문이다
   - [x] (GPU, RTX 4090, Qwen2.5-0.5B, base → cand2) sampled-c1 출력 64건 × 4회 바이트 동일, greedy-c8 192건 × 4회 동일. sampled-c1 81 → 322 tok/s, sampled-c8 96 → 654 tok/s(TPOT 82 → 12 ms), sampled-c32 98 → 735 tok/s(TPOT 324 → 43 ms). 증거: 호스트 `/data/psyche/riley-latency-20261207/evidence/ab2-short`
-  - [ ] 섞인 배치(일부만 sampled) 셀 측정 — load.py가 요청별로 다른 파라미터를 보내지 못해 아직 측정하지 못했다
+  - [x] 요청 순번 8개당 1개에만 temperature 0.7, top_p 0.9 및 seed를 지정하는 `mixed-sampled-c8` 셀 추가. 초기 Riley / vLLM TPOT p50은 3.17 / 2.11 ms였다. [4090 교차 측정](4090-followup.md)
 - 발견: sampled 출력의 재현성
   - [x] 같은 바이너리를 두 번 돌려도 sampled-c8/c32 출력이 192건 중 16–29건 다르다. 원인: 샘플링 RNG 키가 `(seed, request_id)`이고, `request_id`는 서버가 도착 순서대로 매기는 `cmpl-N`이다([service.rs:3047](../../crates/riley-server/src/service.rs)). 동시 요청의 도착 순서가 바뀌면 같은 seed도 다른 스트림을 받는다. 배치 불변성 문제는 아니다(c1은 항상 같다). [api.md](../api.md)의 `seed` 설명을 실제 동작에 맞게 고쳤다. 키를 바꾸면 sampled 출력이 바뀌므로 사용자 결정 사항(D5)으로 남긴다
 - 2.2 GPU sampler (opt-in)
@@ -30,7 +30,8 @@
   - [x] (GPU) 4090 sampled 셀 전후 TPOT — 2.1 항목의 수치 (2.1과 함께 측정)
   - [x] 스텝 안의 plain sampled 행(문법·logprobs 없음)을 스레드(최대 8)로 병렬 샘플링하는 사전 패스 — `presample_plain_rows`, `sample_plain_row` (engine.rs). 행마다 다른 요청·다른 RNG 스트림이라 순서와 무관하게 결과가 같다
   - [x] (GPU, 4090, 0.5B, base → cand3 = 2.1 + 정렬 2단계 + 병렬 사전 패스) sampled-c8 95 → 1,039 tok/s(TPOT 83 → 7.9 ms), sampled-c32 97 → 1,549 tok/s(TPOT 324 → 21 ms), sampled-c1 81 → 322 tok/s. greedy-c8 4,193 → 4,196 tok/s. greedy-c8·sampled-c1 출력 4회 모두 동일. 증거: `evidence/ab4-short`
-  - [ ] 남은 격차: sampled-c8 TPOT 7.9 ms vs greedy 1.86 ms. 행별 동기 D2H 다운로드를 한 번의 복사로 묶기, 그 다음은 GPU sampler(2.2)
+  - [x] CPU top-p 개선 후 4090 sampled-c8 TPOT는 3.69ms, greedy는 1.86ms였다. 인접 sampled 행의 D2H 복사는 2.7에서 묶었고 GPU sampler는 2.2에서 별도 측정했다. [교대 측정](4090-followup.md)
+  - [x] top-p CPU 경로에서 전체 후보를 정렬 배열에 쓰는 비용을 줄였다. 4090·0.5B sampled-c8 처리량 983 → 2,043 tok/s, sampled-c32 1,647 → 2,813 tok/s. [검증과 적용 조건](4090-followup.md)
 - 2.4 비동기 스케줄링
   - [x] 크기 측정(4090, 0.5B, greedy, `/metrics`의 GPU 실행 시간 대 벽시계): c8 GPU 사용률 97.9 %(1.86 ms GPU / 1.90 ms 반복), c32 93.9 %. 호스트 쪽 틈이 2–6 %라 가장 작은 모델에서도 이득 상한이 그 정도다. 큰 모델은 스텝이 길어 더 작다
   - [~] 구현은 별도 세션으로 분리(2026-12-07): device 토큰 피드백과 실행 루프 순서 변경이 필요한 여러 날 작업. 세션 카드 "Async scheduling with device token feedback (2.4)"
@@ -38,8 +39,9 @@
   - [ ] 구현과 host_trace 측정
 - 2.5 메타데이터·장치 속성
   - [~] (GPU) `--metadata-transport packed-async` 측정: 서버가 `--decode-step-graph capture-v1 requires iteration-batch completion and synchronous metadata transport`로 거부한다. 프로파일 기본 경로는 스텝 그래프와 staged 업로드라 메타데이터 전송 방식이 해당되지 않는다. 그래프 없는 경로 전용 옵션으로 남긴다
-  - [ ] fi_attention 장치 속성 캐시 (CUDA 코드, nvcc 빌드 필요)
+  - [x] fixed-tile dispatch에서 현재 장치의 읽기 전용 속성 3개를 호출 스레드에 캐시한다. 장치가 달라지면 다시 조회한다. 4090에서 CUDA release 빌드와 FlashInfer 불변성·넓은 스텝 테스트 2개를 통과했다. [GPU 테스트 로그](../../benchmarks/evidence/20261207-latency-4090/followup/flashinfer-gpu.log)
 - 2.6 호스트 자잘한 비용
+  - [x] 슬롯별 출력 요청 인덱스 재사용을 같은 컴파일러로 교대 4회 평가했다. 1,728건 출력 동일, C32 TPOT 양쪽 2.09ms로 현재 경로 유지. [시험 패치와 측정](../../benchmarks/evidence/20261208-remaining-4090/README.md#05b-호스트의-출력-행-조회)
   - [~] 출력 슬롯별 `.find()`·`request_index_by_scheduler` 선형 탐색: 32행 기준 스텝당 수천 번 비교, 약 3 µs. 12 ms 스텝의 0.1 % 미만이라 서버 코드 변경 위험 대비 이득이 없어 보류. 2.4 구현 때 함께 정리한다
   - [ ] 스텝당 `Vec` 할당 재사용
 - 2.7 grammar 거부 행 D2H 묶기

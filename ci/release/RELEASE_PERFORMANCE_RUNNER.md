@@ -1,5 +1,8 @@
 # Retired legacy runner and source-binding successor
 
+> Historical run instructions. Use the tooling from the revision recorded by
+> the run. See the [pre-migration tree](https://github.com/hkjeon13/riley/tree/596973bf4146a5f7615a77dcb9295ed319b3bb0f).
+
 The historical `ci/run_remote_release_performance.sh` body formerly acted as
 its own public Bash launcher. It is now a no-action retirement stub: it
 contains no GPU lock, Docker, evidence, child-process, or source-loading body.

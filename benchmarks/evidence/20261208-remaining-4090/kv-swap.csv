@@ -1,0 +1,9 @@
+layers,kv_heads,blocks,layout,bytes,save_median_ms,restore_median_ms,equal
+28,4,16,contiguous,14680064,1.030,0.975,yes
+48,8,16,contiguous,50331648,2.743,2.643,yes
+28,4,16,scattered,14680064,1.449,1.871,yes
+48,8,16,scattered,50331648,4.069,4.462,yes
+28,4,128,contiguous,117440512,6.286,5.995,yes
+48,8,128,contiguous,402653184,21.105,20.177,yes
+28,4,128,scattered,117440512,12.730,14.876,yes
+48,8,128,scattered,402653184,32.228,35.701,yes

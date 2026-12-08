@@ -16,8 +16,8 @@ on:
       - 'tools/riley-checkpoint/**'
       - 'deploy/docker/**'
       - 'LICENSE'
-      - 'ci/check_distribution_image.py'
-      - 'ci/check_serving_source_contract.py'
+      - 'ci/check_distribution_image.sh'
+      - 'ci/check_serving_source_contract.sh'
       - 'ci/serving-source-contract.json'
 
 permissions:
@@ -32,9 +32,6 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
 
       - name: Build from the committed source archive
         shell: bash
@@ -49,7 +46,7 @@ jobs:
           tar -xf "$archive" -C "$source"
           source_sha="$(sha256sum "$archive" | cut -d ' ' -f 1)"
           printf '%s\n' "$source_sha" > "$output/source-archive.sha256"
-          python3 "$source/ci/check_serving_source_contract.py"
+          bash "$source/ci/check_serving_source_contract.sh" "$source"
           docker buildx build --load --platform linux/amd64 --progress plain \
             --file "$source/deploy/docker/Dockerfile" \
             --build-arg CARGO_BUILD_JOBS=2 \
@@ -82,7 +79,7 @@ jobs:
           mkdir "$driver"
           install -m 0644 "$empty/export/libcuda.so.1" "$driver/libcuda.so.1"
           printf '%s\n' "$cuda_builder" > "$output/cpu-cli-driver-stub-source.txt"
-          python3 "$source/ci/check_distribution_image.py" "$(cat "$output/image.id")" "$GITHUB_SHA" \
+          bash "$source/ci/check_distribution_image.sh" "$(cat "$output/image.id")" "$GITHUB_SHA" \
             "$source" "$RUNNER_TEMP/riley-distribution-source.tar" "$driver/libcuda.so.1" "$output"
 
       - name: Upload image verification evidence

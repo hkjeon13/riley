@@ -95,6 +95,7 @@ serve options:
   --admission-timeout-ms MS      bounded queue/command wait, 1..3600000 (default: 30000)
   --max-sequence-tokens N        context bound (default: checkpoint maximum)
   --max-output-tokens N          API output bound (default: min(1024, context-1))
+  --step-time-target-ms MS       target GPU duration for a mixed step (opt-in, fractional ms)
   --batch-token-budget N         tokens per CUDA iteration (default: 512)
   --prefill-chunk-tokens N       prompt tokens per request/iteration (default: 512)
   --prefill-plateau-rows LIST    ascending iteration sizes after which one more row costs a
@@ -254,6 +255,7 @@ struct ServeOptions {
     prefill_plateau: Option<riley_scheduler::PrefillPlateauPolicy>,
     prefill_coalescing: Option<riley_scheduler::PrefillCoalescingPolicy>,
     prefill_burst: Option<riley_scheduler::PrefillBurstPolicy>,
+    step_time_target: Option<std::num::NonZeroU64>,
     prefill_shortest_first: bool,
     admission_lookahead: usize,
     prefix_wait_inflight: bool,
@@ -525,6 +527,7 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<CliC
     let mut prefill_coalescing_tokens = None;
     let mut prefill_coalescing_wait_us = None;
     let mut prefill_coalescing_min_decode_rows = None;
+    let mut step_time_target = None;
     let mut prefill_burst_steady_budget = None;
     let mut prefill_burst_max_decode_rows = None;
     let mut prefill_burst_max_decode_percent = None;
@@ -758,6 +761,15 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<CliC
                 )?,
                 "--prefill-coalescing-min-decode-rows",
             )?,
+            "--step-time-target-ms" => {
+                let value = next_value(&mut arguments, "--step-time-target-ms")?;
+                let value = parse_utf8(value, "--step-time-target-ms")?;
+                let invalid = "--step-time-target-ms requires positive milliseconds representable in nanoseconds";
+                let ms = value.parse::<f64>().map_err(|_| invalid)?;
+                let duration = std::time::Duration::try_from_secs_f64(ms / 1000.0).map_err(|_| invalid)?;
+                let ns = u64::try_from(duration.as_nanos()).ok().and_then(std::num::NonZeroU64::new).ok_or(invalid)?;
+                set_once(&mut step_time_target, ns, "--step-time-target-ms")?;
+            }
             "--prefill-burst-steady-budget" => set_once(
                 &mut prefill_burst_steady_budget,
                 parse_number(
@@ -1315,6 +1327,12 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<CliC
             BatchShapePolicyMode::FixedMaximum
         },
     );
+    if step_time_target.is_some()
+        && (batch_shape_policy != BatchShapePolicyMode::PowerOfTwo
+            || tensor_parallel_devices.is_some())
+    {
+        return Err("--step-time-target-ms requires timed single-device execution with --batch-shape-policy power-of-two".to_owned());
+    }
     let batch_token_budget = batch_token_budget.unwrap_or(512);
     let metadata_transport = metadata_transport.unwrap_or(MetadataTransportMode::Synchronous);
     if metadata_transport == MetadataTransportMode::PackedAsync
@@ -1763,6 +1781,7 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<CliC
             || bit_equivalent_gemm_selection
             || prefill_plateau.is_some()
             || prefill_coalescing.is_some()
+            || step_time_target.is_some()
             || prefill_burst.is_some()
             || projection_bias_backend != ProjectionBiasBackendMode::StrictStagedV1
             || fused_qkv_rope
@@ -1826,6 +1845,7 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<CliC
         prefill_plateau,
         prefill_coalescing,
         prefill_burst,
+        step_time_target,
         prefill_shortest_first: prefill_shortest_first.unwrap_or(false),
         admission_lookahead: admission_lookahead.unwrap_or(0),
         // With the prefix cache a prompt waits for the same block in flight
@@ -1853,7 +1873,7 @@ fn parse_arguments(arguments: impl IntoIterator<Item = OsString>) -> Result<CliC
         fused_silu_multiply: mlp_activation.unwrap_or(false),
         merged_gate_up,
         publish_after_submit: event_publication.unwrap_or(false),
-        startup_warmup: startup_warmup.unwrap_or(false),
+        startup_warmup: startup_warmup.unwrap_or(step_time_target.is_some()),
         staged_step_uploads,
         fused_qkv_rope,
         fused_kv_write,
@@ -2178,7 +2198,7 @@ fn fixed_tile_geometry_supported(
         return false;
     };
     (tokens <= 8192 && batch_token_budget <= 2048 && max_active_sequences <= 32)
-        || (tokens <= 32_768 && batch_token_budget <= 256 && max_active_sequences <= 8)
+        || (tokens <= 32_768 && batch_token_budget <= 512 && max_active_sequences <= 8)
         || (tokens <= 131_072 && batch_token_budget <= 32 && max_active_sequences <= 2)
 }
 
@@ -2427,6 +2447,7 @@ fn run_serve(
         options.physical_kv_blocks,
         options.residual_rmsnorm,
         options.execution_completion,
+        options.step_time_target,
         options.batch_shape_policy,
         options.batch_shape_buckets,
         options.metadata_transport,
@@ -2950,6 +2971,7 @@ fn run_serve(
     .and_then(|engine| engine.with_prefill_burst_policy(options.prefill_burst))
     .map(|engine| {
         engine
+            .with_step_time_target(options.step_time_target)
             .with_prefill_shortest_first(options.prefill_shortest_first)
             .with_admission_lookahead(options.admission_lookahead)
             .with_prefix_wait_inflight(options.prefix_wait_inflight)
@@ -2958,6 +2980,14 @@ fn run_serve(
     .map_err(|error| {
         format!("invalid prefill plateau, coalescing or prefix cache policy: {error}")
     })?;
+    let calibration_buckets = if options.step_time_target.is_some() && options.startup_warmup {
+        resources
+            .effective_runtime_facts()
+            .batch_shape_buckets()
+            .to_vec()
+    } else {
+        Vec::new()
+    };
     let native_d128_two_stage_startup_receipt = if options.decode_attention_backend
         == DecodeAttentionBackendMode::NativeBf16PagedSplitGqaD128TwoStage
     {
@@ -3061,6 +3091,7 @@ fn run_serve(
         warm_up_step_shapes(
             &engine,
             &warmup_model_id,
+            &calibration_buckets,
             options.max_active_sequences,
             options.batch_token_budget,
             max_sequence_tokens,
@@ -3204,6 +3235,7 @@ struct HfExactServe {
 fn warm_up_step_shapes(
     engine: &riley_server::engine::InferenceEngine,
     model_id: &str,
+    calibration_buckets: &[usize],
     max_active: usize,
     token_budget: usize,
     max_sequence_tokens: usize,
@@ -3277,6 +3309,26 @@ fn warm_up_step_shapes(
     if let Ok(handle) = engine.submit(request(1, 4)) {
         submitted += 1;
         finish(&handle);
+    }
+    // Give each bucket three independent prefill observations before mixed
+    // serving begins. Different initial words avoid reusing a cached prefix.
+    for (index, &rows) in calibration_buckets.iter().enumerate() {
+        if rows >= max_sequence_tokens {
+            continue;
+        }
+        for prefix in [" red", " blue", " green"] {
+            let mut input = request(rows, 1);
+            let first = [
+                " air", " sun", " day", " sea", " tea", " bed", " joy", " ash",
+            ];
+            // Encode the bucket index in the first three words.
+            let mut words = [prefix, first[index % 8], first[index / 8 % 8]].into_iter();
+            input.prompt = (0..rows).map(|_| words.next().unwrap_or(" a")).collect();
+            if let Ok(handle) = engine.submit(input) {
+                submitted += 1;
+                finish(&handle);
+            }
+        }
     }
     eprintln!(
         "riley startup warm-up: {submitted} internal requests in {:.2} s",
@@ -6250,6 +6302,7 @@ mod tests {
                 prefill_plateau: None,
                 prefill_coalescing: None,
                 prefill_burst: None,
+                step_time_target: None,
                 prefill_shortest_first: false,
                 admission_lookahead: 0,
                 prefix_wait_inflight: false,
@@ -6676,6 +6729,7 @@ mod tests {
                 prefill_plateau: None,
                 prefill_coalescing: None,
                 prefill_burst: None,
+                step_time_target: None,
                 prefill_shortest_first: false,
                 admission_lookahead: 0,
                 prefix_wait_inflight: false,
@@ -6972,6 +7026,7 @@ mod tests {
                 prefill_plateau: None,
                 prefill_coalescing: None,
                 prefill_burst: None,
+                step_time_target: None,
                 prefill_shortest_first: false,
                 admission_lookahead: 0,
                 prefix_wait_inflight: false,
@@ -7533,6 +7588,7 @@ mod tests {
                 prefill_plateau: None,
                 prefill_coalescing: None,
                 prefill_burst: None,
+                step_time_target: None,
                 prefill_shortest_first: false,
                 admission_lookahead: 0,
                 prefix_wait_inflight: false,

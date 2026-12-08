@@ -1,0 +1,100 @@
+warning: riley-cuda@0.1.0: riley-cuda: CUDA toolkit=/data/cuda-12.8.1 nvcc=/data/cuda-12.8.1/bin/nvcc
+warning: riley-cuda@0.1.0: riley-cuda: CUDA AOT architectures=89 (compile targets only; no runtime device detection)
+warning: riley-cuda@0.1.0: riley-cuda: cuBLASLt strategy=shared linker=/data/cuda-12.8.1/lib64/libcublasLt.so
+warning: riley-cuda@0.1.0: riley-cuda: CUDA Runtime strategy=shared linker=/data/cuda-12.8.1/lib64/libcudart.so
+warning: riley-cuda@0.1.0: riley-cuda: CUDA Driver linker=/data/cuda-12.8.1/targets/x86_64-linux/lib/stubs/libcuda.so
+    Finished `release` profile [optimized + debuginfo] target(s) in 0.02s
+     Running tests/flashinfer_attention_gpu.rs (target/release/deps/flashinfer_attention_gpu-b62ce977c6fc5087)
+
+running 2 tests
+test flashinfer_rows_are_batch_invariant_and_close_to_the_page_path ... flashinfer query_heads=16 key_value_heads=2 pages=20 random_seed=None invariant_rows=741 long_chunk_rows=1200 elements=335872 identical_to_page_path=316243 max_abs_difference=0.001953125
+flashinfer query_heads=16 key_value_heads=2 pages=60 random_seed=None invariant_rows=741 long_chunk_rows=1600 elements=335872 identical_to_page_path=310814 max_abs_difference=0.001953125
+flashinfer query_heads=16 key_value_heads=2 pages=60 random_seed=Some(11400714819323198485) invariant_rows=741 long_chunk_rows=1600 elements=335872 identical_to_page_path=249035 max_abs_difference=0.0078125
+flashinfer query_heads=12 key_value_heads=2 pages=20 random_seed=None invariant_rows=741 long_chunk_rows=1200 elements=251904 identical_to_page_path=237036 max_abs_difference=0.001953125
+flashinfer query_heads=12 key_value_heads=2 pages=60 random_seed=None invariant_rows=741 long_chunk_rows=1600 elements=251904 identical_to_page_path=233330 max_abs_difference=0.001953125
+flashinfer query_heads=12 key_value_heads=2 pages=60 random_seed=Some(11400714819323198485) invariant_rows=741 long_chunk_rows=1600 elements=251904 identical_to_page_path=186779 max_abs_difference=0.0078125
+flashinfer query_heads=28 key_value_heads=4 pages=20 random_seed=None invariant_rows=741 long_chunk_rows=1200 elements=587776 identical_to_page_path=554332 max_abs_difference=0.001953125
+flashinfer query_heads=28 key_value_heads=4 pages=60 random_seed=None invariant_rows=741 long_chunk_rows=1600 elements=587776 identical_to_page_path=537309 max_abs_difference=0.001953125
+flashinfer query_heads=28 key_value_heads=4 pages=60 random_seed=Some(11400714819323198485) invariant_rows=741 long_chunk_rows=1600 elements=587776 identical_to_page_path=437556 max_abs_difference=0.005859375
+flashinfer query_heads=40 key_value_heads=8 pages=20 random_seed=None invariant_rows=741 long_chunk_rows=1200 elements=839680 identical_to_page_path=714994 max_abs_difference=0.001953125
+flashinfer query_heads=40 key_value_heads=8 pages=60 random_seed=None invariant_rows=741 long_chunk_rows=1600 elements=839680 identical_to_page_path=748610 max_abs_difference=0.00390625
+flashinfer query_heads=40 key_value_heads=8 pages=60 random_seed=Some(11400714819323198485) invariant_rows=741 long_chunk_rows=1600 elements=839680 identical_to_page_path=623330 max_abs_difference=0.005859375
+flashinfer query_heads=16 key_value_heads=8 pages=20 random_seed=None invariant_rows=741 long_chunk_rows=1200 elements=335872 identical_to_page_path=286238 max_abs_difference=0.001953125
+flashinfer query_heads=16 key_value_heads=8 pages=60 random_seed=None invariant_rows=741 long_chunk_rows=1600 elements=335872 identical_to_page_path=299191 max_abs_difference=0.001953125
+flashinfer query_heads=16 key_value_heads=8 pages=60 random_seed=Some(11400714819323198485) invariant_rows=741 long_chunk_rows=1600 elements=335872 identical_to_page_path=249784 max_abs_difference=0.0078125
+flashinfer query_heads=32 key_value_heads=8 pages=20 random_seed=None invariant_rows=741 long_chunk_rows=1200 elements=671744 identical_to_page_path=570814 max_abs_difference=0.001953125
+flashinfer query_heads=32 key_value_heads=8 pages=60 random_seed=None invariant_rows=741 long_chunk_rows=1600 elements=671744 identical_to_page_path=598793 max_abs_difference=0.00390625
+flashinfer query_heads=32 key_value_heads=8 pages=60 random_seed=Some(11400714819323198485) invariant_rows=741 long_chunk_rows=1600 elements=671744 identical_to_page_path=499701 max_abs_difference=0.005859375
+flashinfer query_heads=24 key_value_heads=8 pages=20 random_seed=None invariant_rows=741 long_chunk_rows=1200 elements=503808 identical_to_page_path=429172 max_abs_difference=0.001953125
+flashinfer query_heads=24 key_value_heads=8 pages=60 random_seed=None invariant_rows=741 long_chunk_rows=1600 elements=503808 identical_to_page_path=449444 max_abs_difference=0.00390625
+flashinfer query_heads=24 key_value_heads=8 pages=60 random_seed=Some(11400714819323198485) invariant_rows=741 long_chunk_rows=1600 elements=503808 identical_to_page_path=374196 max_abs_difference=0.005859375
+flashinfer query_heads=4 key_value_heads=4 pages=20 random_seed=None invariant_rows=741 long_chunk_rows=1200 elements=83968 identical_to_page_path=79278 max_abs_difference=0.001953125
+flashinfer query_heads=4 key_value_heads=4 pages=60 random_seed=None invariant_rows=741 long_chunk_rows=1600 elements=83968 identical_to_page_path=76601 max_abs_difference=0.001953125
+flashinfer query_heads=4 key_value_heads=4 pages=60 random_seed=Some(11400714819323198485) invariant_rows=741 long_chunk_rows=1600 elements=83968 identical_to_page_path=62385 max_abs_difference=0.0041503906
+flashinfer query_heads=32 key_value_heads=8 pages=20 random_seed=None invariant_rows=741 long_chunk_rows=1200 elements=335872 identical_to_page_path=266327 max_abs_difference=0.001953125
+flashinfer query_heads=32 key_value_heads=8 pages=60 random_seed=None invariant_rows=741 long_chunk_rows=1600 elements=335872 identical_to_page_path=271793 max_abs_difference=0.001953125
+flashinfer query_heads=32 key_value_heads=8 pages=60 random_seed=Some(11400714819323198485) invariant_rows=741 long_chunk_rows=1600 elements=335872 identical_to_page_path=237327 max_abs_difference=0.00390625
+flashinfer query_heads=32 key_value_heads=32 pages=20 random_seed=None invariant_rows=741 long_chunk_rows=1200 elements=335872 identical_to_page_path=282370 max_abs_difference=0.001953125
+flashinfer query_heads=32 key_value_heads=32 pages=60 random_seed=None invariant_rows=741 long_chunk_rows=1600 elements=335872 identical_to_page_path=294990 max_abs_difference=0.001953125
+flashinfer query_heads=32 key_value_heads=32 pages=60 random_seed=Some(11400714819323198485) invariant_rows=741 long_chunk_rows=1600 elements=335872 identical_to_page_path=236382 max_abs_difference=0.00390625
+flashinfer query_heads=15 key_value_heads=5 pages=20 random_seed=None invariant_rows=741 long_chunk_rows=1200 elements=157440 identical_to_page_path=115742 max_abs_difference=0.0009765625
+flashinfer query_heads=15 key_value_heads=5 pages=60 random_seed=None invariant_rows=741 long_chunk_rows=1600 elements=157440 identical_to_page_path=126597 max_abs_difference=0.0009765625
+flashinfer query_heads=15 key_value_heads=5 pages=60 random_seed=Some(11400714819323198485) invariant_rows=741 long_chunk_rows=1600 elements=157440 identical_to_page_path=110400 max_abs_difference=0.00390625
+flashinfer query_heads=9 key_value_heads=3 pages=20 random_seed=None invariant_rows=741 long_chunk_rows=1200 elements=94464 identical_to_page_path=76076 max_abs_difference=0.001953125
+flashinfer query_heads=9 key_value_heads=3 pages=60 random_seed=None invariant_rows=741 long_chunk_rows=1600 elements=94464 identical_to_page_path=77821 max_abs_difference=0.0009765625
+flashinfer query_heads=9 key_value_heads=3 pages=60 random_seed=Some(11400714819323198485) invariant_rows=741 long_chunk_rows=1600 elements=94464 identical_to_page_path=66414 max_abs_difference=0.00390625
+flashinfer query_heads=14 key_value_heads=2 pages=20 random_seed=None invariant_rows=741 long_chunk_rows=1200 elements=146944 identical_to_page_path=128192 max_abs_difference=0.001953125
+flashinfer query_heads=14 key_value_heads=2 pages=60 random_seed=None invariant_rows=741 long_chunk_rows=1600 elements=146944 identical_to_page_path=134290 max_abs_difference=0.001953125
+flashinfer query_heads=14 key_value_heads=2 pages=60 random_seed=Some(11400714819323198485) invariant_rows=741 long_chunk_rows=1600 elements=146944 identical_to_page_path=103989 max_abs_difference=0.00390625
+high_amplitude_f64 heads=Heads { query: 32, key_value: 8, head: 128 } amplitude=12 max_raw_logit=605.4137794971466 elements=40960 candidate_max_abs=0.0026596450862231835 page_max_abs=0.1148186409163715
+high_amplitude_f64 heads=Heads { query: 32, key_value: 8, head: 64 } amplitude=12 max_raw_logit=467.6188135147095 elements=20480 candidate_max_abs=0.0024882589357912988 page_max_abs=0.06532970431311473
+high_amplitude_f64 heads=Heads { query: 28, key_value: 4, head: 128 } amplitude=192 max_raw_logit=158263.4599609375 elements=35840 candidate_max_abs=0.001925511710282768 page_max_abs=0.9902343749976751
+flashinfer query_heads=32 key_value_heads=8 pages=20 random_seed=None invariant_rows=741 long_chunk_rows=1200 elements=335872 identical_to_page_path=256309 max_abs_difference=0.001953125
+flashinfer query_heads=32 key_value_heads=8 pages=60 random_seed=Some(11400714819323198485) invariant_rows=741 long_chunk_rows=1600 elements=335872 identical_to_page_path=232985 max_abs_difference=0.00390625
+flashinfer query_heads=32 key_value_heads=32 pages=20 random_seed=None invariant_rows=741 long_chunk_rows=1200 elements=335872 identical_to_page_path=265888 max_abs_difference=0.001953125
+flashinfer query_heads=32 key_value_heads=32 pages=60 random_seed=Some(11400714819323198485) invariant_rows=741 long_chunk_rows=1600 elements=335872 identical_to_page_path=231909 max_abs_difference=0.00390625
+flashinfer query_heads=15 key_value_heads=5 pages=20 random_seed=None invariant_rows=741 long_chunk_rows=1200 elements=157440 identical_to_page_path=110931 max_abs_difference=0.0009765625
+flashinfer query_heads=15 key_value_heads=5 pages=60 random_seed=Some(11400714819323198485) invariant_rows=741 long_chunk_rows=1600 elements=157440 identical_to_page_path=108258 max_abs_difference=0.00390625
+flashinfer query_heads=9 key_value_heads=3 pages=20 random_seed=None invariant_rows=741 long_chunk_rows=1200 elements=94464 identical_to_page_path=73581 max_abs_difference=0.001953125
+flashinfer query_heads=9 key_value_heads=3 pages=60 random_seed=Some(11400714819323198485) invariant_rows=741 long_chunk_rows=1600 elements=94464 identical_to_page_path=65015 max_abs_difference=0.00390625
+flashinfer query_heads=14 key_value_heads=2 pages=20 random_seed=None invariant_rows=741 long_chunk_rows=1200 elements=146944 identical_to_page_path=122744 max_abs_difference=0.001953125
+flashinfer query_heads=14 key_value_heads=2 pages=60 random_seed=Some(11400714819323198485) invariant_rows=741 long_chunk_rows=1600 elements=146944 identical_to_page_path=101964 max_abs_difference=0.00390625
+flashinfer query_heads=16 key_value_heads=2 pages=20 random_seed=None invariant_rows=741 long_chunk_rows=1200 elements=335872 identical_to_page_path=297051 max_abs_difference=0.001953125
+flashinfer query_heads=16 key_value_heads=2 pages=60 random_seed=Some(11400714819323198485) invariant_rows=741 long_chunk_rows=1600 elements=335872 identical_to_page_path=243553 max_abs_difference=0.0078125
+high_amplitude_f64 heads=Heads { query: 32, key_value: 8, head: 64 } amplitude=12 max_raw_logit=467.6188135147095 elements=20480 candidate_max_abs=0.003767508486210547 page_max_abs=0.06532970431311473
+kv_chunk=256 done
+flashinfer query_heads=32 key_value_heads=8 pages=20 random_seed=None invariant_rows=741 long_chunk_rows=1200 elements=335872 identical_to_page_path=258122 max_abs_difference=0.001953125
+flashinfer query_heads=32 key_value_heads=8 pages=60 random_seed=Some(11400714819323198485) invariant_rows=741 long_chunk_rows=1600 elements=335872 identical_to_page_path=229487 max_abs_difference=0.00390625
+flashinfer query_heads=32 key_value_heads=32 pages=20 random_seed=None invariant_rows=741 long_chunk_rows=1200 elements=335872 identical_to_page_path=240866 max_abs_difference=0.001953125
+flashinfer query_heads=32 key_value_heads=32 pages=60 random_seed=Some(11400714819323198485) invariant_rows=741 long_chunk_rows=1600 elements=335872 identical_to_page_path=229116 max_abs_difference=0.00390625
+flashinfer query_heads=15 key_value_heads=5 pages=20 random_seed=None invariant_rows=741 long_chunk_rows=1200 elements=157440 identical_to_page_path=104900 max_abs_difference=0.0009765625
+flashinfer query_heads=15 key_value_heads=5 pages=60 random_seed=Some(11400714819323198485) invariant_rows=741 long_chunk_rows=1600 elements=157440 identical_to_page_path=106828 max_abs_difference=0.00390625
+flashinfer query_heads=9 key_value_heads=3 pages=20 random_seed=None invariant_rows=741 long_chunk_rows=1200 elements=94464 identical_to_page_path=71796 max_abs_difference=0.001953125
+flashinfer query_heads=9 key_value_heads=3 pages=60 random_seed=Some(11400714819323198485) invariant_rows=741 long_chunk_rows=1600 elements=94464 identical_to_page_path=64251 max_abs_difference=0.00390625
+flashinfer query_heads=14 key_value_heads=2 pages=20 random_seed=None invariant_rows=741 long_chunk_rows=1200 elements=146944 identical_to_page_path=112373 max_abs_difference=0.001953125
+flashinfer query_heads=14 key_value_heads=2 pages=60 random_seed=Some(11400714819323198485) invariant_rows=741 long_chunk_rows=1600 elements=146944 identical_to_page_path=100481 max_abs_difference=0.00390625
+flashinfer query_heads=16 key_value_heads=2 pages=20 random_seed=None invariant_rows=741 long_chunk_rows=1200 elements=335872 identical_to_page_path=262059 max_abs_difference=0.001953125
+flashinfer query_heads=16 key_value_heads=2 pages=60 random_seed=Some(11400714819323198485) invariant_rows=741 long_chunk_rows=1600 elements=335872 identical_to_page_path=229088 max_abs_difference=0.0078125
+high_amplitude_f64 heads=Heads { query: 32, key_value: 8, head: 64 } amplitude=12 max_raw_logit=467.6188135147095 elements=20480 candidate_max_abs=0.0037555847064613124 page_max_abs=0.06532970431311473
+kv_chunk=64 done
+flashinfer query_heads=16 key_value_heads=2 pages=60 random_seed=Some(11400714819323198485) invariant_rows=741 long_chunk_rows=1600 elements=335872 identical_to_page_path=243074 max_abs_difference=0.0078125
+flashinfer query_heads=12 key_value_heads=2 pages=60 random_seed=Some(11400714819323198485) invariant_rows=741 long_chunk_rows=1600 elements=251904 identical_to_page_path=182151 max_abs_difference=0.0078125
+flashinfer query_heads=28 key_value_heads=4 pages=60 random_seed=Some(11400714819323198485) invariant_rows=741 long_chunk_rows=1600 elements=587776 identical_to_page_path=426959 max_abs_difference=0.005859375
+flashinfer query_heads=40 key_value_heads=8 pages=60 random_seed=Some(11400714819323198485) invariant_rows=741 long_chunk_rows=1600 elements=839680 identical_to_page_path=608155 max_abs_difference=0.005859375
+flashinfer query_heads=16 key_value_heads=8 pages=60 random_seed=Some(11400714819323198485) invariant_rows=741 long_chunk_rows=1600 elements=335872 identical_to_page_path=243431 max_abs_difference=0.0078125
+flashinfer query_heads=32 key_value_heads=8 pages=60 random_seed=Some(11400714819323198485) invariant_rows=741 long_chunk_rows=1600 elements=671744 identical_to_page_path=488003 max_abs_difference=0.005859375
+flashinfer query_heads=24 key_value_heads=8 pages=60 random_seed=Some(11400714819323198485) invariant_rows=741 long_chunk_rows=1600 elements=503808 identical_to_page_path=365296 max_abs_difference=0.005859375
+flashinfer query_heads=4 key_value_heads=4 pages=60 random_seed=Some(11400714819323198485) invariant_rows=741 long_chunk_rows=1600 elements=83968 identical_to_page_path=60932 max_abs_difference=0.0041503906
+flashinfer query_heads=32 key_value_heads=8 pages=60 random_seed=Some(11400714819323198485) invariant_rows=741 long_chunk_rows=1600 elements=335872 identical_to_page_path=232449 max_abs_difference=0.00390625
+flashinfer query_heads=32 key_value_heads=32 pages=60 random_seed=Some(11400714819323198485) invariant_rows=741 long_chunk_rows=1600 elements=335872 identical_to_page_path=231272 max_abs_difference=0.00390625
+flashinfer query_heads=15 key_value_heads=5 pages=60 random_seed=Some(11400714819323198485) invariant_rows=741 long_chunk_rows=1600 elements=157440 identical_to_page_path=108045 max_abs_difference=0.00390625
+flashinfer query_heads=9 key_value_heads=3 pages=60 random_seed=Some(11400714819323198485) invariant_rows=741 long_chunk_rows=1600 elements=94464 identical_to_page_path=64980 max_abs_difference=0.00390625
+flashinfer query_heads=14 key_value_heads=2 pages=60 random_seed=Some(11400714819323198485) invariant_rows=741 long_chunk_rows=1600 elements=146944 identical_to_page_path=101896 max_abs_difference=0.00390625
+kv_chunk=512 generated=256 done
+ok
+test wide_steps_keep_every_rows_bytes ... wide kv_chunk=0 done
+wide kv_chunk=512 done
+ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 16.62s
+

@@ -21,7 +21,7 @@ trap cleanup EXIT HUP INT TERM
     tar \
         -cf "$scratch/source.tar" \
         Cargo.toml Cargo.lock rust-toolchain.toml rustfmt.toml LICENSE README.md \
-        crates kernels third_party ci/release/release_common.py \
+        crates kernels third_party deploy/docker/Dockerfile \
         benchmarks/release benchmarks/evidence/20261022-phase0/native-extra.json
 )
 tar -xf "$scratch/source.tar" -C "$scratch"

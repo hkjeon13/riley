@@ -17,7 +17,7 @@
 python3 benchmarks/evidence/20261124-agentic-serving/verify_prefill.py   benchmarks/evidence/20261124-agentic-serving/prefill-raw.tar.gz
 ```
 
-요청별 캐시 검사에는 `cargo build --release --offline -p riley-server --features server --example qwen_prompt_profile`로 빌드한 진단 도구와 같은 Qwen 체크포인트의 토크나이저 메타데이터가 필요하다. [audit_agent_prefix.py](../../live/audit_agent_prefix.py)는 각 요청의 재구성 해시·실제 입력 길이를 대조한다. 오프라인 인코딩 시간은 진단 도구를 실행한 기기의 시간이다. GPU 호스트에서 관측한 토큰화와 스텝별 CUDA 시간은 [join_trace.py](join_trace.py)로 계산한다. GPU 시간은 동일 스텝에 함께 참여한 요청끼리 중복될 수 있다.
+요청별 캐시 검사에는 `cargo build --release --offline -p riley-server --features server --example qwen_prompt_profile`로 빌드한 진단 도구와 같은 Qwen 체크포인트의 토크나이저 메타데이터가 필요하다. [audit_agent_prefix.py](https://github.com/hkjeon13/riley/blob/596973bf4146a5f7615a77dcb9295ed319b3bb0f/benchmarks/live/audit_agent_prefix.py)는 각 요청의 재구성 해시·실제 입력 길이를 대조한다. 오프라인 인코딩 시간은 진단 도구를 실행한 기기의 시간이다. GPU 호스트에서 관측한 토큰화와 스텝별 CUDA 시간은 [join_trace.py](https://github.com/hkjeon13/riley/blob/596973bf4146a5f7615a77dcb9295ed319b3bb0f/benchmarks/evidence/20261124-agentic-serving/join_trace.py)로 계산한다. GPU 시간은 동일 스텝에 함께 참여한 요청끼리 중복될 수 있다.
 
 원격 시험 디렉터리는 `/mnt/efs/nlp/psyche/riley-gap-20261102/evidence/agent-workflow-20261124.5qtoVRPa`이다. `reference/`는 GPU 6의 패키지와 vLLM 대조에, `cohort/`는 GPU 7의 네 세션 혼합 비용 계측에 사용한다. 각 경로의 로그와 실제 프로세스 종료·결과를 함께 확인한 뒤 판정한다.
 

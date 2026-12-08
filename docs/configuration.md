@@ -35,7 +35,7 @@ then wait for blocks instead of being promised their whole context up front.
 
 The CUDA 12.4 distribution entrypoint fills in the following options when
 they are omitted. Explicit options passed to the wrapper take precedence.
-[Entrypoint](../deploy/docker/entrypoint.sh) · [CPU contract tests](../ci/tests/test_distribution_entrypoint.py)
+[Entrypoint](../deploy/docker/entrypoint.sh) · [CPU contract tests](https://github.com/hkjeon13/riley/blob/596973bf4146a5f7615a77dcb9295ed319b3bb0f/ci/tests/test_distribution_entrypoint.py)
 
 | Option | Image default |
 |---|---|
@@ -160,9 +160,19 @@ with fixed-tile attention instead of page attention. It changes output bytes
 relative to the page profile (both stay independent of batching). On an RTX
 4090 with Qwen2.5-0.5B it reached the first token 3–5 times sooner at 7K–28K
 prompt tokens (28K: 2.71 to 0.55 s). Fixed-tile attention accepts these
-geometries: up to 8,192 context tokens with steps of up to 1,024 rows and 32
-sequences, up to 32,768 with steps of 256 and 8 sequences, or up to 131,072
-with steps of 32 and 2 sequences ([plan](latency-plan/phase-5-long-context-agent.md)).
+geometries up to 8,192 context tokens with 2,048 rows and 32 sequences, up to
+32,768 with 512 rows and 8 sequences, or up to 131,072 with 32 rows and 2
+sequences. The 32K tile profile defaults to 256 rows. On Qwen2.5-0.5B,
+allowing 512 when no requests were decoding used an additional 209 MiB at
+startup. To reproduce the measured configuration, add the following flags to
+the 32K tile profile. [4090 benchmark](latency-plan/4090-followup.md#phase-5-32k-prefill)
+
+```sh
+--batch-token-budget 512 --prefill-chunk-tokens 512 \
+--prefill-burst-steady-budget 256 --prefill-burst-max-decode-rows 0 \
+--prefill-burst-min-prompt-tokens 512 \
+--batch-shape-buckets 1,2,4,8,16,24,32,48,64,80,96,112,128,144,160,176,192,208,224,240,256,512
+```
 
 The `native-bf16-varlen-v1` profile selects fixed-tile attention for supported
 64- and 128-dimensional heads. Explicit options take precedence over the
@@ -199,6 +209,23 @@ greedy requests before the server accepts connections. The default is
 `disabled`. Warmup adds to startup time, and the exercised shapes depend on the
 model and scheduler configuration. The `batch_shapes` counters in `/metrics`
 show which buckets have run.
+
+For a native single-GPU server using power-of-two or explicit dense row buckets,
+`--step-time-target-ms 3.0` sets a best-effort GPU duration for iterations
+containing both prefill and decode. With startup warmup enabled, the server
+submits three single-output prompts per eligible bucket after its usual shape
+warmup. During serving, each bucket uses the median of its three most recent
+mixed GPU timings, falling back to its measured full-width prefill times. The
+largest affordable measured width is capped by the existing burst policy.
+An unmeasured table leaves the ordinary budget in effect. An explicit
+`--startup-warmup disabled` skips startup calibration and learns from traffic.
+
+When the target is shorter than a feasible mixed step, the scheduler leaves
+room for ready decoders and at least one prompt row within the ordinary
+budget. After eight consecutive small prefill chunks the first ready prompt
+can use a wider step. Pure decode and pure prefill retain their usual planning
+rules. Set a target only when the measured streaming latency and first-token
+trade-off suits the workload. [4090 measurements](../benchmarks/evidence/20261208-step-time-4090/README.md)
 
 Within `batch_shapes.by_phase`, `prefill_only`, `decode_only`, and `mixed` each
 report `iterations`, `prefill_tokens`, `decode_tokens`, and `gpu_execution_ns`.

@@ -5,11 +5,6 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
-    inputs:
-      run_legacy_host_tests:
-        description: Run historical RC3 integration on the exact reviewed Linux/Python host (no GPU)
-        type: boolean
-        default: false
 
 permissions:
   contents: read
@@ -18,8 +13,6 @@ env:
   CARGO_INCREMENTAL: "0"
   CARGO_TERM_COLOR: always
   RUSTUP_TOOLCHAIN: 1.85.0
-  PYTHONDONTWRITEBYTECODE: "1"
-  RILEY_REQUIRE_LINUX_CONTRACT_TESTS: "1"
 
 jobs:
   quality:
@@ -37,11 +30,6 @@ jobs:
           rustc --version | grep -E '^rustc 1\.85\.0 '
           cargo --version | grep -E '^cargo 1\.85\.0 '
 
-      - name: Install validation Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-
       - name: Format
         run: cargo fmt --all -- --check
 
@@ -53,21 +41,11 @@ jobs:
           cc "${options[@]}" -DRILEY_CUDA_ENABLE_TEST_FAULT_INJECTION=1
           cc "${options[@]}" -DRILEY_CUDA_ENABLE_CUBLAS_GEMM_PROBE=1 -DRILEY_CUDA_ENABLE_TEST_FAULT_INJECTION=1
 
-      - name: Dependency, license, feature, and workspace boundary policy
+      - name: Check tracked source and Cargo dependency pins
         run: |
-          python3 ci/check_workspace_boundaries.py --locked
-          python3 ci/check_serving_source_contract.py
-          python3 ci/check_extension_gates.py --base-revision "${{ github.event.pull_request.base.sha || github.event.before }}"
-
-      - name: Release, performance, and reliability contract tests
-        run: |
-          python3 -m unittest discover -s ci/tests -p 'test_*.py' -v
-          python3 -m unittest discover -s ci/release -p 'test_*.py' -v
-          python3 -m unittest discover -s benchmarks/scripts/tests -p 'test_*.py' -v
-          python3 ci/release/verify_runtime_dockerfile.py
-          python3 ci/release/verify_reconstructed_runtime_assembly_dockerfile.py
-          bash -n ci/run_release_soak.sh
-          python3 benchmarks/scripts/validate_contract.py
+          ci/check_no_python.sh
+          ci/check_cargo_sources.sh
+          ci/check_serving_source_contract.sh
 
       - name: Clippy
         run: |
@@ -87,21 +65,7 @@ jobs:
         run: |
           test "$(git rev-parse HEAD)" = "$RILEY_ROUTING_FUZZ_SOURCE_REVISION"
           cargo test --locked --workspace --all-targets --no-default-features
-          cargo test --locked -p riley-server --lib --no-default-features --features server
-
-      - name: Validate C03 routing-fuzz diagnostics
-        if: failure() && steps.unit_tests.outcome == 'failure'
-        env:
-          RILEY_ROUTING_FUZZ_RECEIPT_DIR: ${{ runner.temp }}/riley-routing-fuzz-${{ github.run_id }}-${{ github.run_attempt }}
-          RILEY_ROUTING_FUZZ_SOURCE_REVISION: ${{ github.sha }}
-        run: |
-          shopt -s nullglob
-          receipts=("$RILEY_ROUTING_FUZZ_RECEIPT_DIR"/*.json)
-          for receipt in "${receipts[@]}"; do
-            python3 benchmarks/scripts/check_routing_fuzz_receipt.py \
-              --receipt "$receipt" \
-              --expected-source-revision "$RILEY_ROUTING_FUZZ_SOURCE_REVISION"
-          done
+          cargo test --locked -p riley-server --lib --example serving_bench --no-default-features --features server
 
       - name: Upload C03 routing-fuzz diagnostics
         if: failure() && steps.unit_tests.outcome == 'failure'
@@ -119,7 +83,6 @@ jobs:
         env:
           RUSTDOCFLAGS: -D warnings
         run: |
-          python3 ci/check_improvement_evidence.py
           cargo doc --locked --workspace --no-deps --no-default-features
 
       - name: CPU feature matrix
@@ -127,15 +90,3 @@ jobs:
 
       - name: Build without excluded tool and research directories
         run: ci/check_workspace_without_research_tools.sh
-
-  legacy-host-contracts:
-    name: Historical RC3 host integration (not current GPU qualification)
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.run_legacy_host_tests }}
-    runs-on: [self-hosted, linux, x64, riley-legacy-rc3]
-    timeout-minutes: 15
-    env:
-      RILEY_REQUIRE_LEGACY_HOST_TESTS: "1"
-    steps:
-      - uses: actions/checkout@v4
-      - name: Require the reviewed host and execute the historical probes
-        run: bash ci/release/run_legacy_host_tests.sh

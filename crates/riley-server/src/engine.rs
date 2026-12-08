@@ -1034,6 +1034,8 @@ impl From<&SchedulerMetricsSnapshot> for EnginePrefixCacheMetrics {
 pub struct EngineMetricsSnapshot {
     /// Scheduler counters, gauges, and fixed-window p95 values when available.
     pub scheduler: Option<SchedulerMetricsSnapshot>,
+    /// Count of aging overrides, retained for the shutdown snapshot.
+    pub aging_overrides: u64,
     /// Committed CUDA batch-shape counters and latency when available.
     pub batch_shapes: Option<EngineBatchShapeMetricsSnapshot>,
     /// Prefix-cache metrics retained independently of the full scheduler snapshot.
@@ -2814,6 +2816,17 @@ mod cuda_backend {
             Ok(self)
         }
 
+        /// Calibrates mixed-step widths using this executor's prepared buckets.
+        #[must_use]
+        pub fn with_step_time_target(mut self, target: Option<std::num::NonZeroU64>) -> Self {
+            if let Some(target) = target {
+                let facts = self.effective_runtime_facts();
+                self.scheduler
+                    .configure_step_time(target, facts.batch_shape_buckets());
+            }
+            self
+        }
+
         /// Installs the scheduler's prefill burst policy before worker startup.
         ///
         /// # Errors
@@ -4475,6 +4488,7 @@ mod cuda_backend {
                 // Preserve the pre-existing generic shutdown payload;
                 // C02 consumes the typed scheduler close snapshot below.
                 scheduler: None,
+                aging_overrides: final_scheduler.map_or(0, |s| s.aging_overrides),
                 batch_shapes: Some(self.batch_shapes),
                 prefix_cache: final_scheduler
                     .as_ref()
@@ -4861,6 +4875,9 @@ mod cuda_backend {
                 }
             };
             if let Some(sample) = updates.iteration_metric() {
+                if let (Some(scheduler), Some(shape)) = (&mut self.scheduler, staged_shape) {
+                    scheduler.observe_step_time(shape.selected_dense_rows, sample);
+                }
                 record_committed_batch_shape(&mut self.batch_shapes, staged_shape, true);
                 if self.batch_shapes.by_phase.record(sample).is_none() {
                     self.batch_shapes.metrics_degraded = true;
@@ -4941,6 +4958,7 @@ mod cuda_backend {
                 .map_err(|source| internal(format!("allocation metrics failed: {source}")))?;
             Ok(EngineMetricsSnapshot {
                 scheduler: Some(scheduler),
+                aging_overrides: scheduler.aging_overrides,
                 batch_shapes: Some(self.batch_shapes),
                 prefix_cache: EnginePrefixCacheMetrics::from(&scheduler),
                 allocation: Some(EngineAllocationMetrics {

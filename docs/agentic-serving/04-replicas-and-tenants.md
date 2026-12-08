@@ -1,5 +1,8 @@
 # 04. 복제본 라우팅과 고객별 격리
 
+> Historical run instructions. Use the tooling from the revision recorded by
+> the run. See the [pre-migration tree](https://github.com/hkjeon13/riley/tree/596973bf4146a5f7615a77dcb9295ed319b3bb0f).
+
 [전체 이정표](README.md) · 선행 [단일 GPU 검증](03-mixed-scheduling.md) · 다음 [다중 노드와 운영](05-production-qualification.md)
 
 **시작 조건.** 한 GPU에 맞는 동일 모델과 고정된 Riley 구성 두 개를 각각 별도 GPU·프로세스에 올린다. 기존 A100 두 장의 텐서 병렬 실측은 모델 하나를 나눠 실행한 기록이다. 이번에는 각 프로세스가 전체 모델과 독립 KV를 소유한다. [기존 두 GPU 측정](../serving-validation.md#two-gpus)
@@ -17,7 +20,7 @@
 
 ## 두 A100에서 실행하는 실험
 
-03의 후보 승격 전에도 비교 가능한 256행 기준 구성을 고정했다. 같은 호스트에서 각 GPU가 전체 7B 모델, 4,096개 KV 블록, 독립된 인증 키를 갖는다. 실험 클라이언트가 요청마다 라우팅하고, 서버별 미완료 요청·예상 캐시 적중·결정 소요시간과 실제 토큰 적중을 기록한다. 동시 도착 세션을 1·2·4·8개로 늘리고 같은 입력으로 정책 순서를 뒤집는다. 테넌트 검사는 독립 키를 가진 전용 프로세스에서 실행한다. 인증 교차 요청, 첫 요청과 재요청의 캐시 적중, 다른 테넌트가 읽는 동안의 장문 폭주와 클라이언트 취소를 검사한다. [실험 조건](../../benchmarks/evidence/20261124-agentic-serving/replica-registration.json) · [라우팅·부하 드라이버](../../benchmarks/live/replica_workflow.py)
+03의 후보 승격 전에도 비교 가능한 256행 기준 구성을 고정했다. 같은 호스트에서 각 GPU가 전체 7B 모델, 4,096개 KV 블록, 독립된 인증 키를 갖는다. 실험 클라이언트가 요청마다 라우팅하고, 서버별 미완료 요청·예상 캐시 적중·결정 소요시간과 실제 토큰 적중을 기록한다. 동시 도착 세션을 1·2·4·8개로 늘리고 같은 입력으로 정책 순서를 뒤집는다. 테넌트 검사는 독립 키를 가진 전용 프로세스에서 실행한다. 인증 교차 요청, 첫 요청과 재요청의 캐시 적중, 다른 테넌트가 읽는 동안의 장문 폭주와 클라이언트 취소를 검사한다. [실험 조건](../../benchmarks/evidence/20261124-agentic-serving/replica-registration.json) · [라우팅·부하 드라이버](https://github.com/hkjeon13/riley/blob/596973bf4146a5f7615a77dcb9295ed319b3bb0f/benchmarks/live/replica_workflow.py)
 
 첫 순차 분배 실행은 15개 워크플로 중 13개가 정확성과 등록 지연 목표를 함께 충족했다. 4개·8개 동시 도착 조건에서 각각 한 답변이 값·인용·종료 검사를 실패했다. 두 전용 프로세스 모두 같은 입력의 첫 요청 적중은 0이고 재요청은 1,424토큰이었다. 다른 프로세스의 키로 보낸 요청은 HTTP 401을 받았다. 보호 대상의 최종 답변이 실제 스트리밍 중일 때 반대쪽에 17개 요청을 제출했고, 한 연결을 중간에 닫았다. 보호 대상 답변은 정확성 검사를 통과했고 가시 콘텐츠 간격 p95는 11.93ms였다. 취소·연결 해제 계수가 각 1 증가했고 종료 후 활성·대기 요청과 활성 KV 블록은 0이었다. 이 파동에서 HTTP 429는 관측되지 않았다. [첫 실행 검산](../../benchmarks/evidence/20261124-agentic-serving/replica-screen.json)
 
@@ -71,9 +74,9 @@
 
 ### 이력이 길어질 때 복제본 선택의 CPU 비용
 
-재생 클라이언트는 이전 요청과 일치하는 메시지 이력을 찾아 어느 복제본에 KV가 남아 있을지 추정한다. 기존 구현은 메시지 하나를 추가할 때마다 앞의 모든 메시지와 도구 정의를 다시 JSON으로 직렬화하고 해시했다. 같은 SHA-256 상태에 각 메시지를 한 번씩 추가하고, 이력 경계에서 상태를 복사해 해당 prefix의 키를 완성하도록 바꿨다. 순차 분배, 세션 고정, 비용 기반, 활성 슬롯 기반 정책이 같은 키를 사용한다. [변경한 라우터](../../benchmarks/live/replica_workflow.py)
+재생 클라이언트는 이전 요청과 일치하는 메시지 이력을 찾아 어느 복제본에 KV가 남아 있을지 추정한다. 기존 구현은 메시지 하나를 추가할 때마다 앞의 모든 메시지와 도구 정의를 다시 JSON으로 직렬화하고 해시했다. 같은 SHA-256 상태에 각 메시지를 한 번씩 추가하고, 이력 경계에서 상태를 복사해 해당 prefix의 키를 완성하도록 바꿨다. 순차 분배, 세션 고정, 비용 기반, 활성 슬롯 기반 정책이 같은 키를 사용한다. [변경한 라우터](https://github.com/hkjeon13/riley/blob/596973bf4146a5f7615a77dcb9295ed319b3bb0f/benchmarks/live/replica_workflow.py)
 
-두 A100에서 실행했던 90개 작업의 HTTP 요청 270건을 원래 도구 응답 ID까지 복원해 HTTP 클라이언트가 전송 직전에 계산한 정규화 JSON 지문과 대조했다. 메시지 경계 1,350곳의 키가 모두 일치했다. 같은 완료 순서와 기록된 활성 요청 수를 적용한 네 정책의 로컬 재생에서 1,080개 결정의 목적지·재사용 추정·점수가 같았다. 실제 기록은 한 메시지 안에 이력 100줄이 들어 있어 요청당 메시지는 3·5·7개였다. 별도로 긴 대화에서 메시지 수 자체가 증가하는 경우도 측정했다. [등록 기준](../../benchmarks/evidence/20261124-agentic-serving/router-prefix-registration.json) · [검산 코드](../../benchmarks/evidence/20261124-agentic-serving/verify_router_prefix.py)
+두 A100에서 실행했던 90개 작업의 HTTP 요청 270건을 원래 도구 응답 ID까지 복원해 HTTP 클라이언트가 전송 직전에 계산한 정규화 JSON 지문과 대조했다. 메시지 경계 1,350곳의 키가 모두 일치했다. 같은 완료 순서와 기록된 활성 요청 수를 적용한 네 정책의 로컬 재생에서 1,080개 결정의 목적지·재사용 추정·점수가 같았다. 실제 기록은 한 메시지 안에 이력 100줄이 들어 있어 요청당 메시지는 3·5·7개였다. 별도로 긴 대화에서 메시지 수 자체가 증가하는 경우도 측정했다. [등록 기준](../../benchmarks/evidence/20261124-agentic-serving/router-prefix-registration.json) · [검산 코드](https://github.com/hkjeon13/riley/blob/596973bf4146a5f7615a77dcb9295ed319b3bb0f/benchmarks/evidence/20261124-agentic-serving/verify_router_prefix.py)
 
 | 입력 | 기존 복제본 선택 p50 | 변경 후 p50 |
 |---|---:|---:|
@@ -89,7 +92,7 @@ Darwin arm64·Python 3.12.7에서 순서를 바꿔 입력별로 구현당 20회 
 
 이전 슬롯 실험에서는 라우터가 진행 중인 요청을 모두 알고 있었다. 이번에는 별도 프로세스가 한 GPU에 192토큰 스트림을 4·7·8개 열었다. 라우터는 독립된 입장 상태를 가지고 5,745토큰 입력을 한 토큰까지 이어서 생성할 위치를 골랐다. 12개 배치의 전송 시점 모두 목표한 상대 스트림이 실제 콘텐츠를 보내고 있었다. GPU 역할과 정책 순서를 바꿔 반복했다. [사전 등록](../../benchmarks/evidence/20261124-agentic-serving/cross-router-registration.json) · [원본 기록](../../benchmarks/evidence/20261124-agentic-serving/cross-router-raw.tar.gz)
 
-재생 클라이언트에 선택형 `--policy observed-capacity`를 추가했다. 각 복제본에 백그라운드로 `/readyz`를 조회해 활성·대기 요청 수와 수신 가능 상태를 읽고 표본 나이를 기록한다. GPU 슬롯 수는 인벤토리의 `max_active_sequences`에서 읽는다. 같은 요청을 두 번 세지 않도록 서버 활성 수와 로컬 요청 수 중 큰 값을 사용한다. 500ms 이내의 표본이 없으면 해당 복제본의 로컬 정보로 돌아간다. 서버가 수신 불가를 알린 복제본은 새 표본이 유효한 동안 제외한다. 실제 입장 시점의 전역 슬롯은 보장되지 않는다. [부하 조회](../../benchmarks/live/replica_load.py) · [배치 결정](../../benchmarks/live/replica_workflow.py)
+재생 클라이언트에 선택형 `--policy observed-capacity`를 추가했다. 각 복제본에 백그라운드로 `/readyz`를 조회해 활성·대기 요청 수와 수신 가능 상태를 읽고 표본 나이를 기록한다. GPU 슬롯 수는 인벤토리의 `max_active_sequences`에서 읽는다. 같은 요청을 두 번 세지 않도록 서버 활성 수와 로컬 요청 수 중 큰 값을 사용한다. 500ms 이내의 표본이 없으면 해당 복제본의 로컬 정보로 돌아간다. 서버가 수신 불가를 알린 복제본은 새 표본이 유효한 동안 제외한다. 실제 입장 시점의 전역 슬롯은 보장되지 않는다. [부하 조회](https://github.com/hkjeon13/riley/blob/596973bf4146a5f7615a77dcb9295ed319b3bb0f/benchmarks/live/replica_load.py) · [배치 결정](https://github.com/hkjeon13/riley/blob/596973bf4146a5f7615a77dcb9295ed319b3bb0f/benchmarks/live/replica_workflow.py)
 
 **기존 서버에서 드러난 한계.** 4·7개의 스트림에서는 외부 활성 수를 읽었지만, 8개가 차자 서버가 8개 HTTP 워커를 스트리밍에 모두 쓰고 있었다. GPU 6·7 모두 결정 시점의 마지막 표본은 248·279ms 전에 읽은 활성 0개였다. 로컬 정책과 조회 정책 모두 캐시가 있는 GPU로 보냈고 첫 콘텐츠에 2.10~2.11초가 걸렸다. 보호 스트림의 콘텐츠 간격은 6개 비교 모두 5% 기준 안이었다. GPU 7의 7스트림 비교에서 후속 요청 첫 콘텐츠는 19.4→20.6ms로 5% 기준을 넘었다. 정상 인벤토리 진입점으로 실행한 별도 에이전트 작업은 7건 중 6건이 정답과 지연 기준을 충족했다. [원본 재집계](../../benchmarks/evidence/20261124-agentic-serving/cross-router-verified.json)
 
@@ -116,7 +119,7 @@ Darwin arm64·Python 3.12.7에서 순서를 바꿔 입력별로 구현당 20회 
 
 9개 HTTP 워커로도 동시 16·64·160개 추가 도착에서는 포화 GPU의 `/readyz` 표본이 만료됐다. 캐시 재사용을 우선하면 64개 도착에서 다음 턴의 첫 콘텐츠까지 약 9.5초가 걸렸다. 상태를 확인한 다른 GPU에서 재계산하면 약 0.49초였지만 그 GPU를 사용하던 에이전트의 답변 간격 p95가 약 11.9→21.4~21.8ms로 늘었다. 재배치의 비용은 후속 요청과 앞서 답을 읽던 사용자 양쪽에 생긴다. [운영 부하 시험](05-production-qualification.md) · [원본 재집계](../../benchmarks/evidence/20261124-agentic-serving/readiness-burst-verified.json)
 
-**재계산을 최대 1.5초 보류하는 후보.** `defer-cold-prefill`은 캐시가 있다고 추정한 복제본의 부하 표본이 만료되고, 여유 슬롯을 확인한 모든 대안에서 이미 요청이 진행 중이며 입력을 2,048토큰 이상 더 계산할 것으로 예상될 때 적용한다. 라우팅 잠금과 GPU 슬롯을 점유하지 않고 50ms마다 기존 표본을 다시 본다. 빈 복제본이 생기거나 대기 상한에 닿으면 최신 상태로 다시 선택한다. 이 임계값은 이번 시험의 공학적 선택이다. [구현](../../benchmarks/live/replica_workflow.py) · [재시험 등록](../../benchmarks/evidence/20261124-agentic-serving/protected-burst-registration.json)
+**재계산을 최대 1.5초 보류하는 후보.** `defer-cold-prefill`은 캐시가 있다고 추정한 복제본의 부하 표본이 만료되고, 여유 슬롯을 확인한 모든 대안에서 이미 요청이 진행 중이며 입력을 2,048토큰 이상 더 계산할 것으로 예상될 때 적용한다. 라우팅 잠금과 GPU 슬롯을 점유하지 않고 50ms마다 기존 표본을 다시 본다. 빈 복제본이 생기거나 대기 상한에 닿으면 최신 상태로 다시 선택한다. 이 임계값은 이번 시험의 공학적 선택이다. [구현](https://github.com/hkjeon13/riley/blob/596973bf4146a5f7615a77dcb9295ed319b3bb0f/benchmarks/live/replica_workflow.py) · [재시험 등록](../../benchmarks/evidence/20261124-agentic-serving/protected-burst-registration.json)
 
 | 외부 도착 수 | 기존 선택의 첫 콘텐츠 | 보류 후보의 첫 콘텐츠, 라우터 대기 포함 | 기존 → 후보의 상대 에이전트 콘텐츠 간격 p95 |
 |---|---:|---:|---:|
@@ -158,7 +161,7 @@ Darwin arm64·Python 3.12.7에서 순서를 바꿔 입력별로 구현당 20회 
 
 ### 첫 요청의 이력 길이로 복제본 편중을 줄인 재시험
 
-두 A100의 복제본을 새로 기동해 이력 길이 기반 후보를 시험하고, 두 복제본을 다시 기동해 순차 배분으로 반복했다. 각 조건에 108개 워크플로를 제출했다. 후보는 첫 모델 요청에 이미 들어 있는 메시지 목록의 직렬화 크기가 4,096바이트 이상인지 판단한다. 해당 크기군을 적게 받은 복제본을 택하고 동률이면 전체 배정 수가 적은 곳을 고른다. 후속 턴은 처음 택한 복제본으로 보낸다. 어느 복제본에서 도구 결과가 먼저 돌아올지 또는 최종 답변이 얼마나 길지는 선택 시점에 주어지지 않는다. [배정 코드](../../benchmarks/evidence/20261124-agentic-serving/coder_placement_trial.py) · [보류 입력과 채택 기준](../../benchmarks/evidence/20261124-agentic-serving/coder-placement-registration.json)
+두 A100의 복제본을 새로 기동해 이력 길이 기반 후보를 시험하고, 두 복제본을 다시 기동해 순차 배분으로 반복했다. 각 조건에 108개 워크플로를 제출했다. 후보는 첫 모델 요청에 이미 들어 있는 메시지 목록의 직렬화 크기가 4,096바이트 이상인지 판단한다. 해당 크기군을 적게 받은 복제본을 택하고 동률이면 전체 배정 수가 적은 곳을 고른다. 후속 턴은 처음 택한 복제본으로 보낸다. 어느 복제본에서 도구 결과가 먼저 돌아올지 또는 최종 답변이 얼마나 길지는 선택 시점에 주어지지 않는다. [배정 코드](https://github.com/hkjeon13/riley/blob/596973bf4146a5f7615a77dcb9295ed319b3bb0f/benchmarks/evidence/20261124-agentic-serving/coder_placement_trial.py) · [보류 입력과 채택 기준](../../benchmarks/evidence/20261124-agentic-serving/coder-placement-registration.json)
 
 | 16개씩 두 번 도착, 순차 → 이력 길이별 배정 | 목표 충족 / 32 | 목표 충족 작업/GPU·시간 | 짧은 독자의 첫 최종 콘텐츠 p95 | 독자별 콘텐츠 간격 p95의 p95 | 모든 작업 완료 p95 |
 |---|---:|---:|---:|---:|---:|

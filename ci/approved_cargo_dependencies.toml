@@ -2,8 +2,8 @@
 #
 # Every direct requirement is exact. Every registry package resolved into
 # Cargo.lock is pinned by identity, crates.io source, checksum, license, MSRV,
-# and dependency edges. ci/check_workspace_boundaries.py treats this file as a
-# fail-closed allowlist; changing any field requires an explicit review.
+# and dependency edges. ci/check_cargo_sources.sh checks the registry source,
+# version and checksum against Cargo.lock.
 
 format = 1
 registry_source = "registry+https://github.com/rust-lang/crates.io-index"

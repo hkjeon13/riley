@@ -64,6 +64,7 @@ pub mod metrics;
 pub mod plan;
 mod prefix_cache;
 mod scheduler;
+mod step_time;
 
 pub use config::{
     OverloadPolicy, PrefillBurstPolicy, PrefillCoalescingPolicy, PrefillPlateauPolicy,

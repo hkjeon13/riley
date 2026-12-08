@@ -1,5 +1,8 @@
 # Native paired-profile evidence
 
+> Historical run instructions. Use the tooling from the revision recorded by
+> the run. See the [pre-migration tree](https://github.com/hkjeon13/riley/tree/596973bf4146a5f7615a77dcb9295ed319b3bb0f).
+
 This directory defines the PR-15 native profiling evidence lane. It is
 intentionally independent of the canonical PR-01 benchmark matrix, lane
 manifests, and repeatability checker. Profiling establishes attribution and a

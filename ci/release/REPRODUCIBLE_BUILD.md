@@ -1,5 +1,8 @@
 # PR16 release build reproducibility gate
 
+> Historical run instructions. Use the tooling from the revision recorded by
+> the run. See the [pre-migration tree](https://github.com/hkjeon13/riley/tree/596973bf4146a5f7615a77dcb9295ed319b3bb0f).
+
 This gate proves that two independent clean-container builds of one immutable
 source produce the same release bytes. It is a release gate, not an ordinary
 local development command.

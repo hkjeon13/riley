@@ -17,7 +17,9 @@ documents cite its `evidence/<run>` paths, copied here under `evidence/`.
 - `evidence/*gputest.log`, `*.status` — GPU test outcomes per candidate build.
 - Shell and Python drivers at the top level (`env.sh` holds the server arguments).
 
-Per-request records, server logs and nsys traces stayed on the host.
+The [follow-up report](../../../docs/latency-plan/4090-followup.md) links newer sampler, workspace, quality, mixed-traffic and GPU fixtures under `followup/`. These include selected request-level captures.
+
+For the original runs above, per-request records, server logs and nsys traces stayed on the host.
 Binaries: base = HEAD 6cd8a14ae; candN = the working tree at each step
 (cand3: per-row sampling + parallel CPU sampling; cand4: + GPU sampler;
 cand7: + 2,048-row prefill; cand8: + page producer grid; cand10/11: + scheduler

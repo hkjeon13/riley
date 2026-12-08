@@ -1,0 +1,48 @@
+--- a/crates/riley-cuda/tests/segment_decode_attention_gpu.rs
++++ b/crates/riley-cuda/tests/segment_decode_attention_gpu.rs
+@@ -160,6 +160,8 @@
+ /// Runs the attention over `rows` in the given order and returns each active
+ /// row's output bytes, padding rows included. `prompt_kinds` selects the
+ /// prompt-row producer with those row kinds (and the generated-row list).
++static SEGMENT_TIMED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
++
+ fn run(
+     context: &CudaContext,
+     stream: &mut CudaStream,
+@@ -281,6 +283,28 @@
+             scale: SCALE,
+             reduction_order: DecodePartialReductionOrder::LogicalAscending,
+         };
++        // Diagnostic run only, once per fixture geometry on the original decode layout.
++        if row_count == 31 && prompt_kinds.is_none() && rows[0].position == 0 && !SEGMENT_TIMED.swap(true, std::sync::atomic::Ordering::Relaxed) {
++            let mut begin = context.create_event()?;
++            let mut end = context.create_event()?;
++            for mode in [0, 1, 1, 0] {
++                set_native_d128_decode_segment_mode(mode);
++                for _ in 0..5 {
++                    native_bf16_ragged_paged_split_gqa_d128_tensor_core_global_merge(&mut params, stream)?;
++                }
++                begin.record(stream)?;
++                for _ in 0..64 {
++                    native_bf16_ragged_paged_split_gqa_d128_tensor_core_global_merge(&mut params, stream)?;
++                }
++                end.record(stream)?;
++                end.synchronize()?;
++                println!("D128 heads={} kv={} pages={} rows={} mode={} us={:.3}", pools.heads.query,
++                         pools.heads.key_value, pools.pages_per_sequence, row_count, mode,
++                         begin.elapsed_ms(&end)? * 1000.0 / 64.0);
++            }
++            // Caller sets mode immediately before each original decode invocation.
++            set_native_d128_decode_segment_mode(0);
++        }
+         match prompt_kinds {
+             None => {
+                 native_bf16_ragged_paged_split_gqa_d128_tensor_core_global_merge(
+@@ -421,6 +445,7 @@
+     mixed.extend(rows(5, 100..120));
+     kinds.extend(std::iter::repeat_n(1, 20));
+ 
++    SEGMENT_TIMED.store(false, std::sync::atomic::Ordering::Relaxed);
+     set_native_d128_decode_segment_mode(0);
+     let page_mode = run(&context, &mut stream, &mut staging, &pools, &decode, None)?;
+     set_native_d128_decode_segment_mode(1);

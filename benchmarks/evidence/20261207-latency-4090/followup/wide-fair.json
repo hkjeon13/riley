@@ -1,0 +1,43 @@
+{
+  "order": [
+    256,
+    512,
+    512,
+    256
+  ],
+  "input_output_match_all_48": true,
+  "changes_pct": {
+    "p95_ms": 0.03739296524822855,
+    "overlap_p95_ms": 0.007005372165180823
+  },
+  "per_run": [
+    {
+      "streams": 36,
+      "gaps": 9180,
+      "overlap_gaps": 2095,
+      "p95_ms": 4.6836198307573795,
+      "overlap_p95_ms": 5.113814026117325
+    },
+    {
+      "streams": 36,
+      "gaps": 9180,
+      "overlap_gaps": 2092,
+      "p95_ms": 4.6864100731909275,
+      "overlap_p95_ms": 5.120912101119757
+    },
+    {
+      "streams": 36,
+      "gaps": 9180,
+      "overlap_gaps": 2103,
+      "p95_ms": 4.679390694946051,
+      "overlap_p95_ms": 5.116497166454792
+    },
+    {
+      "streams": 36,
+      "gaps": 9180,
+      "overlap_gaps": 2085,
+      "p95_ms": 4.678680095821619,
+      "overlap_p95_ms": 5.12287812307477
+    }
+  ]
+}

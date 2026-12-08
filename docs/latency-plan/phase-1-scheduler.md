@@ -4,6 +4,8 @@
 
 ## 체크리스트
 
+4090·7B BF16의 40ms 설정은 긴 입력 C8에서 처리량이 9.4% 높고 첫 토큰 p95가 5.2% 짧았다. 첫 토큰 중앙값은 16.1% 길어 선택 옵션으로 둔다. KV swap은 8개 버퍼 복원 조건에서 바이트 보존을 확인했다. [7B 교대 측정과 KV 복사 시간](../../benchmarks/evidence/20261208-remaining-4090/README.md)
+
 범례: `[x]` 완료, `[ ]` 미완료, `[~]` 검토 후 보류. (GPU)는 GPU가 있어야 할 수 있는 항목이다.
 
 - 1.1 aging override 수정
@@ -11,25 +13,27 @@
   - [x] 단위 테스트 `aged_prompt_takes_only_what_decoding_rows_leave`, 시뮬레이션 테스트 `aged_prompt_behind_other_prompts_keeps_every_decoding_row`. 이전 규칙(budget − 1)이면 실패함을 확인했다
   - [x] 기존 `aging_prevents_prefill_starvation_under_a_one_token_budget` 통과 (1행 스텝 굶주림 방지 유지)
   - [x] 스케줄러 지표 `aging_overrides` 카운터 추가 (`SchedulerMetricsSnapshot`)
-  - [ ] 서버 `/metrics`로 `aging_overrides` 노출 (지표 스키마 버전 변경 필요)
+  - [x] 서버의 `/metrics`와 종료 스냅샷이 `counters.aging_overrides`를 노출한다. 기존 soak 기록에는 이 필드가 없어도 재생할 수 있다. [API](../api.md)
   - [x] (GPU, RTX 4090, Qwen2.5-0.5B, 8K 문맥 서버, base → cand3) rag-c1/c8/r3/c32·reason-c8 모두 차이 없음: rag-c8 TPOT 2.84 → 2.83 ms, ITL p99 3.5 → 3.5 ms, rag-c32 ITL p99 3.8 → 3.7 ms. 증거: `evidence/ab3-long`
   - [x] 해석: prefill 후보는 `ready_since_ns`(스케줄될 때마다 갱신) 순으로 돌아가며 뽑히므로, 다른 prompt 뒤에서 100 ms 이상 한 번도 스케줄되지 않는 경우가 드물다. 수정은 그 드문 경우의 decode 굶주림을 막는 안전장치로 남고, 측정 가능한 지연 개선은 아니다
 - 1.2 스텝 시간 예산형 prefill 폭
   - [x] 사전 분석(2026-12-07): 스텝 시간은 대략 `max(가중치 읽기 시간, 행당 비용 × 행 수)`의 꺾인 선이다. 문서 값으로 7B·A100은 decode만 ≈12 ms, 행당 ≈0.065 ms라 꺾이는 점이 약 185행이다. 지금 기본 256행이 이미 그 근처라서, decode 행이 있을 때 이보다 넓히면 TPOT가 행 수에 비례해 늘고(burst의 rag-c8 TPOT 16.6 → 19.6 ms) 좁히면 prefill만 느려진다. 그래서 1.2의 이득은 "decode 행이 있는 동안 꺾이는 점까지만, 없으면 최대"로 정리되며, 이는 `--prefill-burst-max-decode-rows 0` + 꺾이는 점 = steady budget과 거의 같다. 남은 rag-c8 tail은 토큰당 prefill 비용(Phase 3)의 문제다
-  - [ ] warm-up 기반 `rows → step ms` 비용 표
-  - [ ] `--step-time-target-ms` 정책과 단위 테스트
-  - [ ] 재생 도구로 rag-c8·rag-r3 스텝 구성 비교
-  - [ ] (GPU) 서버 셀 검증
+  - [x] 4090·0.5B에서 1–512행 prefill 전용 `rows → step ms` 표를 11개 bucket별로 측정했다. [후속 측정](4090-followup.md#phase-1-스케줄러-관측)
+  - [x] 4090에서 prefill·mixed·decode GPU 스텝 비용을 분리 측정했다. 서버는 준비 요청의 prefill 측정값을 채우고 실행 중 mixed 스텝 실측값으로 보정한다. [측정 조건](../../benchmarks/evidence/20261208-step-time-4090/README.md)
+  - [x] 명시적 `--step-time-target-ms`와 CLI·스케줄러 단위/통합 테스트. 단일 GPU용으로, 순수 decode와 prefill에서는 기존 예산을 사용한다.
+  - [x] 측정한 도착 시각과 토큰 길이로 실제 플래너에 rag-c8·rag-r3를 재생했다. [재생 도구](../../crates/riley-scheduler/examples/step_time_replay.rs)
+  - [x] (GPU, 4090) 기준 정책과 3ms 정책을 ABBA로 비교하고 4·5·6ms를 별도 선별했다. 3·4·5ms는 스트리밍 간격을 줄였으나 rag-c8 첫 토큰 지연 p95 조건을 넘었다. 6ms 교대 재확인에서 처리량은 기준 1,936, 후보 1,935 tok/s였다. 시간 예산은 명시 옵션으로 유지한다. [교대 측정](../../benchmarks/evidence/20261208-step-time-4090/README.md)
+  - [x] 일반 준비 요청 후에 비용 표를 채우도록 순서를 변경했다. 6회 교대에서 rag-c1 TPOT p50은 기준·3ms·6ms가 모두 1.91ms였고, rag-c8 첫 토큰 지연은 각각 96·339·97ms(p95)였다. [최종 확인](../../benchmarks/evidence/20261208-step-time-4090/README.md#startup-order-follow-up)
 - 1.3 긴 문맥 서버 burst 기본화
   - [x] (GPU, 4090, 0.5B, 같은 바이너리 옵션만 교대 6회, 출력 6회 모두 동일) steps of 256 → burst(decode 중에도 1,024) / idle(decode 없을 때만 1,024): rag-c1 TTFT p50 38.3 → 31.8 / 31.9 ms(vLLM 33.5), rag6k-c1 67.0 → 58.0 / 58.2, rag-c8 TTFT p50·p95 96·182 → 39·96 / 85·163(vLLM 58·277), rag-c8 TPOT 2.80 → 3.74 / 2.82(vLLM 3.4), closed-c8 변화 없음. burst를 켜면 긴 prompt TTFT가 vLLM보다 앞서지만 rag-c8 TPOT가 vLLM의 1.10배가 된다. 증거: `evidence/ab7-burst`
   - [x] 중간값 측정(ab9, 같은 바이너리 교대 6회, 출력 동일): decode 중 512행·없을 때 1,024행(`--prefill-burst-steady-budget 512 --prefill-burst-max-decode-rows 0`, 버킷에 384·512 포함)이 rag-c1 TTFT 31.8 ms(vLLM 33.5), rag-c8 TTFT p50·p95 57·117 ms(vLLM 58·277), rag-c8 TPOT 3.36 ms(vLLM 3.4), ITL p99 5.7 ms(burst 9.8)로 rag 지표 전부에서 vLLM 이상이다. 대가로 closed-c8 TTFT p50이 4.5 → 5.5 ms(vLLM 15.6)가 된다. 384는 rag-c8 TTFT p95 158 ms로 덜 좋다. 증거: `evidence/ab9-mid`
   - [x] D6 채택(2026-12-07, 사용자): `native-bf16-varlen-v1`에서 `--max-sequence-tokens` 1,025–8,192이고 step 옵션이 없으면 mid512 — [inference_profile.rs](../../crates/riley-server/src/inference_profile.rs) `LONG_CONTEXT_STEPS`. CLI 테스트 추가. A100·큰 모델 확인은 남는다
-  - [ ] 구현 (Phase 0의 0.3과 함께)
+  - [x] 명시 옵션과 D6·D7 기본값을 교대 4회 비교했다. rag-c1·rag-c8·closed-c8의 출력이 각각 16·64·192건 모두 일치했다. [ab17 결과](../../benchmarks/evidence/20261207-latency-4090/evidence/ab17-defaults.summary)
 - 1.4 KV 필요 시 할당 + preemption
   - [~] **별도 세션으로 분리(2026-12-07, 사용자 결정)**: executor KV swap API부터 필요한 여러 날 작업. 세션 카드 "KV on-demand allocation + swap preemption (1.4)"
   - [ ] 설계 문서 (swap 우선, 재계산은 row kind 보존이 증명된 뒤)
   - [ ] 스케줄러 구현과 불변식 테스트
-  - [ ] (GPU) 재계산 KV 바이트 동일 테스트, 14B reason-c32, 30분 soak
+  - [ ] (GPU) 재계산 KV 바이트 동일 테스트, 14B reason-c32. 12월 8일 사용자 요청으로 이번 평가에서 soak 제외
 - 1.5 입장 head-of-line 완화
   - [x] `Scheduler::set_admission_lookahead(n)`, CLI `--admission-lookahead N`(기본 0): KV 여유만 기다리는 맨 앞 요청 뒤에서 지금 들어갈 수 있는 요청을 최대 N개 입장시킨다. 맨 앞 요청이 aging 기준의 10배를 기다리면 건너뛰기를 멈춘다 — [scheduler.rs](../../crates/riley-scheduler/src/scheduler.rs) `next_admissible`. 시뮬레이션 테스트(0이면 건너뛰지 않음, 2면 작은 요청 입장)와 CLI 테스트 추가 (2026-12-07)
   - [x] (GPU, 4090, 0.5B, `--kv-blocks 600`으로 KV 압박, 교대 4회, 출력 동일) mixed-c8(30·3,000단어): TTFT p50 313 → 186 ms(−41 %), 처리량 +2.7 %, TTFT p95 716 → 750 ms(+5 %). rag-c8: 처리량 +4 %, TTFT p50 +2.5 %, p95 584 → 679 ms(+16 %). 중앙값과 처리량을 tail과 맞바꾸므로 opt-in으로 둔다. 증거: `evidence/ab14-lookahead`
@@ -37,11 +41,11 @@
   - [x] `Scheduler::set_prefill_shortest_first`, CLI `--prefill-order shortest-first-v1`(기본 arrival): 남은 prompt 토큰이 적은 순, aging 기준을 넘긴 prompt는 도착 순으로 먼저. 시뮬레이션 테스트(정책에 따라 첫 prefill이 바뀜) 추가 (2026-12-07)
   - [x] (GPU, 4090, 0.5B, 8K 서버 + mid512, 교대 4회, 4셀 출력 동일) rag-c8 TTFT p50·p95 55.7·117 → **38.7·97 ms**(vLLM 58·277), 처리량 +1.3 %, TPOT 3.40 → 3.47 ms; mixed-c8 TTFT p50·p95 14.6·104 → 9.7·85 ms; mixed-r6 p95 44 → 40 ms; closed-c8 같음. 증거: `evidence/ab13-order`
   - [x] D7 채택(2026-12-07, 사용자): D6와 같은 조건에서 `--prefill-order shortest-first-v1`이 기본
-  - [ ] 남은 토큰 적은 순 + aging, 조건부 공정 분배 후보와 재생 비교
+  - [x] 4090 실측 도착 시각과 GPU 비용표로 조건부 공정 분배를 재생했다. 모의 C8 TTFT p95는 106→86ms, C32는 577→612ms로 부하에 따라 효과가 달라 최단 잔여 길이 우선을 유지했다. [재생 결과](../../benchmarks/evidence/20261208-remaining-4090/README.md)
 - 1.7 plateau 경계 흡수
-  - [ ] 1.2의 비용 표로 대체
+  - [~] 1.2의 비용표에서 도출한 64·128·192행 경계를 기존 128·192행과 교대 비교했다. 1,280건 출력 일치, C32·혼합 C16 모두 처리량 이득이 없어 기존 경계를 유지한다. [GPU 측정](../../benchmarks/evidence/20261208-remaining-4090/README.md)
 - GPU 검증 묶음 1
-  - [ ] (GPU) api_check 40/40, 32/32·80/80 바이트 동일, long check 54/54, 짧은 8셀 회귀 없음, 30분 soak
+  - [x] (GPU, 4090·0.5B) 통합 후보의 API 42/42, 구조화 32/32, logprobs 80/80, C8·C32 장문 불변성 각각 54/54, 30분 soak 통과. 짧은 8셀의 처리량 기준 통과. open-r6 TTFT p50은 최초 +3.26%, 추가 교대 포함 +1.89%였다. [후속 회귀 검사](4090-followup.md#출력-일치와-측정-바이너리)
 
 ## 목적
 

@@ -95,7 +95,6 @@ fn nvml_probe_is_in_process_and_does_not_change_production_cuda_linkage() {
     let cmake = include_str!("../../../kernels/CMakeLists.txt");
     let environment = include_str!("../src/environment.rs");
     let native = include_str!("../../../kernels/src/host_runtime.cu");
-    let release_dependencies = include_str!("../../../ci/release/release_common.py");
 
     assert!(manifest.contains("nvml = [\"cuda\"]"));
     assert!(build.contains("if nvml_probe_enabled()"));
@@ -113,15 +112,9 @@ fn nvml_probe_is_in_process_and_does_not_change_production_cuda_linkage() {
     for forbidden in ["popen(", "system("] {
         assert!(!native.contains(forbidden));
     }
-    let (production_policy, calibration_policy) = release_dependencies
-        .split_once("CALIBRATION_NVML_DEPENDENCY")
-        .expect("release policy must separate the calibration NVML role");
-    assert!(!production_policy.contains("libnvidia-ml"));
-    assert!(calibration_policy.contains("\"libnvidia-ml.so.1\""));
-    assert!(
-        calibration_policy
-            .contains("ALLOWED_CALIBRATION_DEPENDENCIES = ALLOWED_NATIVE_DEPENDENCIES")
-    );
+    let production_build = include_str!("../../../deploy/docker/Dockerfile");
+    assert!(!production_build.contains("libnvidia-ml"));
+    assert!(!production_build.contains("--features server,cuda,nvml"));
 }
 
 #[test]

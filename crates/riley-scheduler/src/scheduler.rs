@@ -447,6 +447,7 @@ struct RequestRecord {
     submitted_at_ns: u64,
     ready_since_ns: u64,
     prefill_cursor: usize,
+    small_prefill_chunks: u8,
     generated_token_ids: Vec<u32>,
     promised_kv_blocks: usize,
     sequence: Option<SequenceState>,
@@ -547,6 +548,7 @@ pub struct Scheduler {
     prefix_wait_inflight: bool,
     prefill_coalescing: Option<PrefillCoalescingPolicy>,
     prefill_burst: Option<PrefillBurstPolicy>,
+    step_time: Option<crate::step_time::StepTimeBudget>,
     prefix_cache: Option<PrefixCache>,
     inflight: Option<InflightPlan>,
     metrics: SchedulerMetrics,
@@ -691,6 +693,7 @@ impl Scheduler {
             prefix_wait_inflight: false,
             prefill_coalescing: None,
             prefill_burst: None,
+            step_time: None,
             prefix_cache: None,
             inflight: None,
             metrics,
@@ -973,6 +976,7 @@ impl Scheduler {
             submitted_at_ns: now_ns,
             ready_since_ns: now_ns,
             prefill_cursor: 0,
+            small_prefill_chunks: 0,
             generated_token_ids,
             promised_kv_blocks,
             sequence: None,
@@ -1822,6 +1826,18 @@ impl Scheduler {
         Ok(())
     }
 
+    /// Enables time-based mixed-step budgeting over the executor's sorted dense row buckets.
+    pub fn configure_step_time(&mut self, target: std::num::NonZeroU64, buckets: &[usize]) {
+        self.step_time = Some(crate::step_time::StepTimeBudget::new(target, buckets));
+    }
+
+    /// Feeds a successfully committed, timed execution back into the mixed-step cost table.
+    pub fn observe_step_time(&mut self, dense_rows: usize, sample: IterationMetricSample) {
+        if let Some(model) = &mut self.step_time {
+            model.observe(dense_rows, sample);
+        }
+    }
+
     #[allow(clippy::too_many_lines)]
     fn select_candidates(
         &self,
@@ -1844,6 +1860,7 @@ impl Scheduler {
                             request_id: record.request_id,
                             ready_since_ns: record.ready_since_ns,
                             remaining_tokens: remaining,
+                            small_prefill_chunks: record.small_prefill_chunks,
                             prompt_tokens: record.descriptor.prompt_token_ids.len(),
                             plateau_deferred: record.plateau_deferred,
                             started: record.state == RequestState::Prefilling,
@@ -1854,6 +1871,7 @@ impl Scheduler {
                     request_id: record.request_id,
                     ready_since_ns: record.ready_since_ns,
                     remaining_tokens: 1,
+                    small_prefill_chunks: 0,
                     prompt_tokens: 0,
                     plateau_deferred: false,
                     started: true,
@@ -1896,6 +1914,11 @@ impl Scheduler {
             }
             _ => self.config.iteration_token_budget,
         };
+        if let (Some(model), Some(first)) = (&self.step_time, prefill.first()) {
+            if !decode.is_empty() && !self.atomic_prefill_chunks {
+                budget = model.mixed_limit(budget, decode.len(), first.small_prefill_chunks);
+            }
+        }
         let mut aged_request = None;
         let can_override = !decode.is_empty() && !self.aging_override_last_iteration;
         if can_override {
@@ -2706,7 +2729,17 @@ impl Scheduler {
             return self.finish_live_request(request_id, RequestFinishReason::Cancelled, now_ns);
         }
         if item.kind == WorkKind::Prefill {
-            self.requests[index].prefill_cursor = item.target_logical_length;
+            let record = &mut self.requests[index];
+            if self.step_time.is_some() {
+                let count = item.target_logical_length - record.prefill_cursor;
+                record.small_prefill_chunks =
+                    if count <= crate::step_time::SMALL_CHUNK && record.small_prefill_chunks < 8 {
+                        record.small_prefill_chunks + 1
+                    } else {
+                        0
+                    };
+            }
+            record.prefill_cursor = item.target_logical_length;
             self.publish_prompt_blocks(index)?;
         }
         let Some(output) = item.output else {
@@ -3071,6 +3104,7 @@ struct ReadyRequest {
     request_id: RequestId,
     ready_since_ns: u64,
     remaining_tokens: usize,
+    small_prefill_chunks: u8,
     /// The whole prompt's length, for the burst's long-prompt test.
     prompt_tokens: usize,
     plateau_deferred: bool,

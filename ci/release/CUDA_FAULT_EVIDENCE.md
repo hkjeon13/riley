@@ -1,5 +1,8 @@
 # CUDA fault-injection release evidence
 
+> Historical run instructions. Use the tooling from the revision recorded by
+> the run. See the [pre-migration tree](https://github.com/hkjeon13/riley/tree/596973bf4146a5f7615a77dcb9295ed319b3bb0f).
+
 The destructive CUDA fault cases run only on an authorized remote GPU host.
 `ci/verify_python_free_gpu_runtime.sh` remains Python-free and writes raw logs;
 it does not write or approve its own release attestation.

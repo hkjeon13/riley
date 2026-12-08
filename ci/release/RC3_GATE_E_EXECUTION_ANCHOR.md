@@ -1,5 +1,8 @@
 # RC3 Gate E external execution anchor
 
+> Historical run instructions. Use the tooling from the revision recorded by
+> the run. See the [pre-migration tree](https://github.com/hkjeon13/riley/tree/596973bf4146a5f7615a77dcb9295ed319b3bb0f).
+
 `/home/psyche/rustinfer-vllm-roadmap-serial` is a development checkout owned
 by the service user. It is intentionally not an authority to start a GPU
 capture, even when its source-bound no-action probes pass.

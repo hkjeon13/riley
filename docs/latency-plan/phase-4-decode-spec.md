@@ -7,6 +7,7 @@
 범례: `[x]` 완료, `[ ]` 미완료, `[~]` 검토 후 보류. (GPU)는 GPU가 있어야 할 수 있는 항목이다.
 
 - 4.1 decode attention
+  - [x] 4090·7B 짧은 C4 부하의 Nsight 구간에서 GEMM 96.9%, paged attention·merge 1.47%였다. [측정 구간과 분모](../../benchmarks/evidence/20261208-remaining-4090/README.md#7b-gpu-커널-시간)
   - [x] 분석(2026-12-07): FlashInfer의 16행 타일은 Q warp 1·KV warp 4라서 KV를 warp 사이에 나눠 합친다. 64 타일(KV warp 1)과 리덕션 순서가 달라 출력이 바뀐다(B). 4090·0.5B decode nsys에서 attention은 스텝의 약 8 %(144 µs / 1.86 ms)라 상한도 작다. 반면 3.2 실험에서 Q 타일 64 ↔ 128은 KV 타일을 고정하면 바이트가 같았으므로, 타일 크기 자체보다 KV warp 분할이 출력을 정한다
   - [~] 구현 보류: B 항목이고 이득 상한이 작다. D3 기준이 정해지면 A100·긴 문맥 decode에서 다시 본다
   - [ ] 16행 Q 타일 커널, (GPU) 바이트 테스트
@@ -15,7 +16,8 @@
   - [x] persistent grid: tensor-core producer의 본문을 `tensor_core_partial_state_page`(device 함수)로 옮기고, 커널은 `launch_extent` 페이지를 grid 첫 축으로 stride한다. 페이지 축 grid는 `tensor_core_producer_page_grid` = min(extent, ⌈SM 수 × 16 / (KV head × 행)⌉) — [batch_primitives.cu](../../kernels/src/batch_primitives.cu). 페이지마다 따로 계산·저장하므로 바이트가 같다 (2026-12-07, A)
   - [x] (GPU, 4090) GPU 테스트 5종 통과: `tensor_core_producer_gpu`, `fused_decode_attention_gpu`, `segment_decode_attention_gpu`, `prompt_direct_attention_gpu`, `flashinfer_attention_gpu`
   - [x] (GPU, 4090, 0.5B, 32K page 프로파일, 교대 4회, 4셀 출력 동일) short-c8 3,619 → 4,100 tok/s, TPOT 2.13 → 1.87 ms, ITL p99 2.73 → 2.15 ms; short-c1 TTFT 3.18 → 2.84 ms; long7k TTFT 257 → 248 ms; long14k-c4 거의 같음. 32K 서버의 짧은 요청이 층마다 2,048 × head × 행 개의 빈 CTA를 띄우던 비용이 사라졌다. 증거: `evidence/ab11-page`
-  - [ ] (GPU) segment decode 측정
+  - [x] 4090 D128 합성 attention 호출 측정. 16개 형상 중 13개에서 segment가 빨랐고 segment/page 시간비 중앙값은 0.846이었다. BF16 값은 일부 달라졌다. [측정 조건과 원자료](4090-followup.md#phase-4-d128-segment-decode)
+  - [x] RTX 4090·7B D128 서빙에서 긴 입력 C4의 TPOT p50은 page 20.82ms, segment 21.54ms였고 두 경로는 48개 입력 중 31건에서 출력이 달랐다. 기존 경로를 유지한다. [교대 측정](../../benchmarks/evidence/20261208-remaining-4090/README.md)
 - 4.3 skinny GEMM
   - [~] 구현은 **보류(B, 2026-12-07 사용자)**. 측정만 진행:
   - [x] (GPU, 4090, Qwen2.5-0.5B, greedy 8동시, nsys, decode 스텝 1,173개) 스텝당 GPU 1.86 ms: cutlass 64×64 split-K GEMM 층당 3개(평균 11.0 µs) 792 µs(42 %), ampere 128×64 GEMM 층당 1개(13.3 µs) 320 µs(17 %), LM head 303 µs(272 MB, ≈900 GB/s, 피크의 약 89 %), split-K reduce 94 µs(5 %), attention 144 µs(8 %), 나머지 ≈230 µs. 층 GEMM은 층당 가중치 29.8 MB를 ≈50 µs에 읽어 4090 대역폭의 약 60 %다. 1–2 MB짜리 q/k/v·o projection이 지연 시간에 묶여 개당 11 µs가 걸린다. 모든 GEMM이 피크 대역폭이면 ≈0.98 ms이므로, 작은 모델 TPOT의 개선 여지는 스텝당 0.3–0.5 ms(최대 약 20 %)다. 큰 모델은 projection이 커서 피크에 더 가깝다. 증거: `evidence/prof/kern-c8_cuda_gpu_kern_sum.csv`

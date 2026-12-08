@@ -1,0 +1,110 @@
+--- a/crates/riley-server/src/engine.rs
++++ b/crates/riley-server/src/engine.rs
+@@ -3120,6 +3120,8 @@
+         parallel_logits: Vec<Vec<u8>>,
+         /// The output-slot span of those rows when it comes down in one copy.
+         parallel_span_logits: Vec<u8>,
++        /// Active request index for each dense output slot of the current plan.
++        output_request_indices: Vec<usize>,
+         /// This step's pre-pass result per output slot.
+         presampled: Vec<Option<(u32, Option<f32>)>>,
+         /// Opt-in device sampling (`RILEY_GPU_SAMPLING=1`): record buffer and
+@@ -3386,6 +3388,7 @@
+                 parallel_sampling: Vec::new(),
+                 parallel_logits: Vec::new(),
+                 parallel_span_logits: Vec::new(),
++                output_request_indices: Vec::new(),
+                 presampled: Vec::new(),
+                 gpu_sampling,
+                 logprob_summaries,
+@@ -3656,16 +3659,9 @@
+                 return Ok(());
+             }
+             let mut rows = Vec::new();
+-            for &slot in plan.output_slots() {
+-                let item = plan
+-                    .prefill_items()
+-                    .iter()
+-                    .chain(plan.decode_items())
+-                    .find(|item| item.output_slot() == Some(slot))
+-                    .ok_or_else(|| internal("output slot has no scheduler work item"))?;
+-                let request_index = self
+-                    .request_index_by_scheduler(item.request_id())
+-                    .ok_or_else(|| internal("iteration references unknown request"))?;
++            for (&slot, &request_index) in
++                plan.output_slots().iter().zip(&self.output_request_indices)
++            {
+                 let request = &self.requests[request_index];
+                 let params = request.state.request().sampling_params;
+                 let plain_sampled = request.structured.is_none()
+@@ -3811,6 +3807,20 @@
+             self.samples.clear();
+             self.pending_tokens.clear();
+             let gpu_greedy = selection.selected_backend == C02SamplingBackend::GpuGreedy;
++            self.output_request_indices.clear();
++            self.output_request_indices
++                .resize(plan.output_slots().len(), usize::MAX);
++            for item in plan.prefill_items().iter().chain(plan.decode_items()) {
++                if let Some(slot) = item.output_slot() {
++                    let index = self
++                        .request_index_by_scheduler(item.request_id())
++                        .ok_or_else(|| internal("iteration references unknown request"))?;
++                    self.output_request_indices[slot.get() as usize] = index;
++                }
++            }
++            if self.output_request_indices.contains(&usize::MAX) {
++                return Err(internal("output slot has no scheduler work item"));
++            }
+             self.presample_plain_rows(plan, gpu_greedy)?;
+             // `sampling_selection_for_plan` chooses one backend for the
+             // entire batch. A request-induced CPU selection is attributable
+@@ -3825,16 +3835,11 @@
+             // few-word device summary of the row instead of the row itself.
+             let mut summary_top = None;
+             if gpu_greedy {
+-                for item in plan.prefill_items().iter().chain(plan.decode_items()) {
+-                    if item.output_slot().is_none() {
+-                        continue;
++                for &index in &self.output_request_indices {
++                    let request = &self.requests[index];
++                    if request.structured.is_none() {
++                        summary_top = summary_top.max(request.logprobs_top);
+                     }
+-                    if let Some(index) = self.request_index_by_scheduler(item.request_id()) {
+-                        let request = &self.requests[index];
+-                        if request.structured.is_none() {
+-                            summary_top = summary_top.max(request.logprobs_top);
+-                        }
+-                    }
+                 }
+             }
+             if let Some(top) = summary_top {
+@@ -3859,16 +3864,9 @@
+                     )
+                     .map_err(|source| internal(format!("logprob summary failed: {source}")))?;
+             }
+-            for &slot in plan.output_slots() {
+-                let item = plan
+-                    .prefill_items()
+-                    .iter()
+-                    .chain(plan.decode_items())
+-                    .find(|item| item.output_slot() == Some(slot))
+-                    .ok_or_else(|| internal("output slot has no scheduler work item"))?;
+-                let request_index = self
+-                    .request_index_by_scheduler(item.request_id())
+-                    .ok_or_else(|| internal("iteration references unknown request"))?;
++            for (&slot, &request_index) in
++                plan.output_slots().iter().zip(&self.output_request_indices)
++            {
+                 let request = &mut self.requests[request_index];
+                 let mut logprob = None;
+                 // The device's choice stands whenever the grammar admits it:
+@@ -4126,7 +4124,7 @@
+                 self.samples
+                     .push(SampledIterationToken::new(token_id, stop));
+                 self.pending_tokens.push(PendingToken {
+-                    scheduler_id: item.request_id(),
++                    scheduler_id: request.scheduler_id,
+                     token_id,
+                     text_delta: generated.text_delta().to_owned(),
+                     logprob,

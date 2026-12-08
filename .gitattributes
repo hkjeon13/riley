@@ -1,3 +1,8 @@
 # Benchmark evidence is byte-exact and verified by finalize-manifest.json.
 # Captured stdout/stderr may intentionally contain CRLF and trailing spaces.
 benchmarks/results/** -text -whitespace
+
+# Preserve raw 4090 logs and patches as captured.
+benchmarks/evidence/20261207-latency-4090/followup/*.log -text -whitespace
+benchmarks/evidence/20261207-latency-4090/followup/*.patch -text -whitespace
+benchmarks/evidence/20261208-remaining-4090/*.log -text -whitespace

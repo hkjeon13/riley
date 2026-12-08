@@ -11,7 +11,7 @@ members = [
     "crates/riley-native",
 ]
 default-members = ["crates/riley-server"]
-exclude = ["tools/python", "tools/native", "experiments/triton"]
+exclude = ["tools/native", "experiments/triton"]
 
 [workspace.package]
 version = "0.1.0"

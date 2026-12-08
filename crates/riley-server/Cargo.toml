@@ -98,3 +98,8 @@ required-features = ["server"]
 [[example]]
 name = "chat_stream_replay"
 required-features = ["server"]
+
+[[example]]
+name = "serving_bench"
+path = "../../benchmarks/live/serving_bench.rs"
+required-features = ["server"]

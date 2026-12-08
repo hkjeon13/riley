@@ -1545,6 +1545,8 @@ pub struct HttpWorkerQueueMetrics {
 /// Monotonic service counters in the operational metrics response.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize)]
 pub struct OperationalCounters {
+    /// Iterations in which the scheduler reserved rows for an aged prompt.
+    pub aging_overrides: u64,
     /// Cancellation terminals observed by the scheduler or transport.
     pub cancellations: u64,
     /// Client disconnect terminals observed by the service.
@@ -1622,6 +1624,7 @@ fn operational_metrics_from_snapshot(
         batch_shapes,
         prefix_cache: backend_metrics.prefix_cache,
         counters: OperationalCounters {
+            aging_overrides: backend_metrics.aging_overrides,
             cancellations: scheduler_cancellations
                 .max(metrics.cancellations.load(Ordering::Acquire)),
             disconnects: metrics.disconnects.load(Ordering::Acquire),
@@ -4018,6 +4021,7 @@ mod tests {
             gpu_execution_ns_last: 50,
         };
         backend.set_engine_metrics(&EngineMetricsSnapshot {
+            aging_overrides: 7,
             batch_shapes: Some(EngineBatchShapeMetricsSnapshot {
                 by_phase: crate::engine::IterationWorkByPhase::default(),
                 metrics_degraded: false,
@@ -4041,6 +4045,7 @@ mod tests {
         assert_eq!(response_status(&response), 200);
         let metrics: Value =
             serde_json::from_slice(response_body(&response)).expect("metrics JSON");
+        assert_eq!(metrics["counters"]["aging_overrides"], 7);
         let shapes = &metrics["batch_shapes"];
         assert_eq!(shapes["metrics_degraded"], false);
         assert_eq!(shapes["bucket_count"], 1);

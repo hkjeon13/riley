@@ -1,5 +1,8 @@
 # Python-free reliability-soak test layer
 
+> Historical run instructions. Use the tooling from the revision recorded by
+> the run. See the [pre-migration tree](https://github.com/hkjeon13/riley/tree/596973bf4146a5f7615a77dcb9295ed319b3bb0f).
+
 `ReliabilitySoak.Dockerfile` is an evidence-only derivative of an already
 reviewed release image. It does not build or replace `riley`. The caller
 must pass the release image's local immutable `sha256:...` ID to the launcher;

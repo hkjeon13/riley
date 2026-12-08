@@ -1,0 +1,80 @@
+--- a/crates/riley-scheduler/src/scheduler.rs
++++ b/crates/riley-scheduler/src/scheduler.rs
+@@ -463,6 +463,7 @@
+     descriptor: RequestDescriptor,
+     state: RequestState,
+     submitted_at_ns: u64,
++    admitted_iteration: u64,
+     ready_since_ns: u64,
+     prefill_cursor: usize,
+     small_prefill_chunks: u8,
+@@ -1040,6 +1041,7 @@
+             descriptor,
+             state: RequestState::Waiting,
+             submitted_at_ns: now_ns,
++            admitted_iteration: self.next_iteration_id,
+             ready_since_ns: now_ns,
+             prefill_cursor: 0,
+             small_prefill_chunks: 0,
+@@ -1787,6 +1789,7 @@
+             let record = &mut self.requests[index];
+             transition(record, RequestState::Admitted)?;
+             record.sequence = Some(sequence);
++            record.admitted_iteration = self.next_iteration_id;
+             record.ready_since_ns = now_ns;
+             observe_metric(
+                 &mut self.metrics_degraded,
+@@ -1980,6 +1983,45 @@
+             }
+             _ => self.config.iteration_token_budget,
+         };
++        // Replay-only variant of the four-arrival guard. Preserve all ordinary
++        // token limits and aging. Use ready-order round robin during a cohort.
++        if std::env::var_os("RILEY_REPLAY_COHORT").is_some()
++            && budget > 256
++            && !prefill.is_empty()
++            && prefill.iter().all(|item| item.prompt_tokens >= 512)
++        {
++            let mut iterations: Vec<_> = self
++                .requests
++                .iter()
++                .filter(|r| {
++                    matches!(
++                        r.state,
++                        RequestState::Admitted | RequestState::Prefilling | RequestState::Decoding
++                    ) && r.descriptor.prompt_token_ids.len() >= 512
++                })
++                .map(|r| r.admitted_iteration)
++                .collect();
++            iterations.sort_unstable();
++            let clustered = iterations.windows(4).any(|w| w[3] - w[0] <= 1);
++            if clustered {
++                prefill.sort_unstable_by_key(|item| (item.ready_since_ns, item.request_id));
++            } else {
++                prefill.sort_unstable_by_key(|item| {
++                    let i = self.record_index(item.request_id).expect("ready item");
++                    let aged = now_ns.saturating_sub(item.ready_since_ns)
++                        >= self.config.aging_threshold_ns;
++                    (
++                        !aged,
++                        if aged {
++                            item.ready_since_ns
++                        } else {
++                            self.requests[i].admitted_iteration
++                        },
++                        item.request_id,
++                    )
++                });
++            }
++        }
+         if let (Some(model), Some(first)) = (&self.step_time, prefill.first()) {
+             if !decode.is_empty() && !self.atomic_prefill_chunks {
+                 budget = model.mixed_limit(budget, decode.len(), first.small_prefill_chunks);
+@@ -3052,6 +3094,7 @@
+         let sequence = self.pool.create_sequence(maximum_logical_length)?;
+         transition(record, RequestState::Admitted)?;
+         record.sequence = Some(sequence);
++        record.admitted_iteration = self.next_iteration_id;
+         record.ready_since_ns = now_ns;
+         self.active_sequences =
+             self.active_sequences

@@ -1,8 +1,18 @@
 # vLLM 대비 TTFT·TPOT·E2E 개선 계획
 
+12월 8일까지의 관측은 실제 실행 시점의 도구와 설정을 기록한다. 현재 엔진
+비교는 [Rust HTTP 클라이언트와 vLLM 컨테이너](../../benchmarks/live/README.md)를 사용한다.
+초기 실행 도구는 [기존 커밋](https://github.com/hkjeon13/riley/tree/596973bf4146a5f7615a77dcb9295ed319b3bb0f)에 있다.
+
 작성 2026-12-07. GPU 실측 없이 저장소의 문서, 증거 표(`benchmarks/evidence/20261104-goal/*-table.md`),
 소스 코드만으로 작성했다. 수치는 모두 인용한 문서의 값이다. **[V]** 는 코드에서 확인한 사실이고,
 **[I]** 는 코드에서 추론했지만 측정하지 않은 영향이다.
+
+단일 RTX 4090·Qwen2.5-0.5B에서 CPU top-p 샘플러 변경으로 sampled-c8 처리량이 983 → 2,043 tok/s, TPOT p50이 8.08 → 3.69ms가 됐다. 32K tile에서 유휴 시 512행을 쓰면 약 28K 입력 TTFT p50은 543 → 505ms, 기동 시 장치 할당량은 +209 MiB였다. Phase별 조건과 지표는 [후속 측정](4090-followup.md)에 기록했다.
+
+12월 8일에 시간 예산 스케줄러를 구현하고 4090에서 평가했다. rag-c8의 3ms 설정은 토큰 간 지연 p99를 5.66→3.08ms로 낮췄고 첫 토큰 지연 p95를 96→339ms로 늘렸다. 기본 정책을 유지한다. [교대 측정](../../benchmarks/evidence/20261208-step-time-4090/README.md). 대형 모델은 [GPU 대여 배치](rented-gpu-batches.md)의 절차로 기준선·독립 후보·최종 확인을 분리한다.
+
+[RTX 4090 추가 평가](../../benchmarks/evidence/20261208-remaining-4090/README.md)에서 Qwen2.5-7B BF16의 40ms 스케줄러는 긴 입력 C8 처리량을 241.76→264.60 tok/s로 높였고, ITL p99를 56.63→31.53ms로 줄였다. TTFT 중앙값은 397.48→461.45ms로 늘어 부하별 선택 옵션으로 둔다. 같은 문서에 7B 장문과 0.5B 정책 비교가 있다.
 
 4090 측정의 증거(phase 문서의 `evidence/<run>` 경로)는 [benchmarks/evidence/20261207-latency-4090](../../benchmarks/evidence/20261207-latency-4090/README.md)에 복사해 두었다.
 
@@ -150,7 +160,7 @@ vLLM 약 66 µs, 7B), (2) prefill이 decode와 스텝을 나누는 방식, (3) �
 
 전체: `cargo test --workspace` 879 통과, `cargo test -p riley-server --features server` 163 통과,
 clippy(워크스페이스 all targets, `riley-server --features server`, 호스트의 `cuda,server` 빌드) 경고 0,
-GPU 테스트 `bf16_sample_gpu` 통과(4090). GPU 검증은 아직 하지 않았다. 각 phase의 체크리스트에
+GPU 테스트 `bf16_sample_gpu` 통과(4090). A100에서의 검증은 남아 있다. 각 phase의 체크리스트에
 남은 항목과 (GPU) 표시가 있다.
 
 ## 4. RTX 4090 vLLM 비교 (2026-12-07, Qwen2.5-0.5B, vLLM 0.27.1, rvvr 2회 평균)
@@ -172,7 +182,7 @@ Riley / vLLM. 처리량은 높을수록, 나머지는 낮을수록 Riley가 좋�
 | sampled-c8, GPU sampler | 3,380 / 2,066 (1.64) | 5.3 / 13.0 | 6.0 / 22.8 | 2.3 / 2.1 (**1.08**) | 151 / 147 |
 | sampled-c32, GPU sampler | 11,928 / 7,180 (1.66) | 6.1 / 31.4 | 6.6 / 443.6 | 2.6 / 2.4 (**1.06**) | 167 / 184 |
 
-- 수정 전 HEAD의 sampled-c8은 95 tok/s로 vLLM의 약 1/30이었다. 기본 CPU sampler 경로는 지금 1/3, GPU sampler는 처리량·TTFT에서 앞서지만 TPOT은 6–24 % 뒤진다.
+- 수정 전 HEAD의 sampled-c8은 95 tok/s로 vLLM의 약 1/30이었다. 해당 측정 당시 기본 CPU sampler 경로는 1/3, GPU sampler는 처리량·TTFT에서 앞서지만 TPOT은 6–24 % 뒤진다.
 - vLLM은 같은 셀에서도 실행마다 차이가 컸다(closed-c8 처리량 2,675 vs 3,660, sampled-c32 TTFT p95 444 vs 202 ms). 비율은 두 번의 rvvr 평균으로만 읽는다.
 - 남은 격차: sampled TPOT(GPU sampler 커널 비용, 행당 블록 1개·18회 전체 패스), 긴 프롬프트 TTFT p50(rag-c1 1.14, rag-c8 1.57 — Phase 3의 prefill 비용).
 

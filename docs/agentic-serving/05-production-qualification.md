@@ -1,5 +1,8 @@
 # 05. 다중 노드 부하와 운영 인수
 
+> Historical run instructions. Use the tooling from the revision recorded by
+> the run. See the [pre-migration tree](https://github.com/hkjeon13/riley/tree/596973bf4146a5f7615a77dcb9295ed319b3bb0f).
+
 [전체 이정표](README.md) · 선행 [복제본 라우팅과 테넌트 격리](04-replicas-and-tenants.md)
 
 **시작 조건.** 두 독립 복제본에서 검증한 모델·이미지·라우팅·격리 구성을 고정한다. 운영 후보 부하의 세션 간격, 입력 증가량, 도구 대기, 최종 출력 길이, 테넌트 편중을 익명화한 통계로 등록한다. 실제 서비스 트레이스가 없으면 합성 조건과 검증 가능한 규모를 명시한다. 기존 저장소에는 Docker 이미지, readiness와 서버 내부 계수가 있다. [배포 이미지](../../deploy/docker/Dockerfile) · [엔드포인트와 지표](../api.md) · [기존 검증 범위](../serving-validation.md#what-is-not-covered)
@@ -34,7 +37,7 @@ A100 두 장의 시험 복제본에서 기존 스트림을 끝까지 전송한 �
 
 **결합 인수 판정은 실패다.** 신규 라우팅과 원래 구성으로 다시 보낸 시드 762의 두 답변은 모두 HTTP 200·SSE 완료였고 수치 68·17·51ms가 맞았다. 두 답변 모두 지시한 보고서 이름을 빠뜨렸다. 전달 성공과 사용자 응답의 정확성을 함께 요구하는 기준에서 두 건을 실패로 유지한다. 이 시험의 복귀는 원래 256행 구성으로의 라우팅 복귀다. 이 실행에서는 호스트 장애와 서로 다른 이미지 간 복귀를 시험하지 않았다. [검산 결과](../../benchmarks/evidence/20261124-agentic-serving/operations-verified.json) · [프로세스·요청·저장 원본](../../benchmarks/evidence/20261124-agentic-serving/operations-raw.tar.gz)
 
-서비스 주소를 받으면 같은 합성 연쇄를 인증된 HTTPS 인그레스에서도 실행할 수 있다. 예를 들어 `python3 benchmarks/live/agent_workflow.py "$RILEY_SERVICE_URL" "$RILEY_MODEL" --bearer-env RILEY_TRIAL_TOKEN --seed 761 --history-entries 200 --out workflow.json`을 사용한다. 드라이버는 시스템 인증서 검증을 사용한다. 서비스 루트·경로 접두사·`/v1` 기점에서 인증된 스트리밍 요청이 도달하는 것을 로컬 TLS 서버로 확인했다. 실제 배포 대상의 노드 배치와 외부 경로는 별도로 검증한다. [드라이버](../../benchmarks/live/agent_workflow.py)
+서비스 주소를 받으면 같은 합성 연쇄를 인증된 HTTPS 인그레스에서도 실행할 수 있다. 예를 들어 `python3 benchmarks/live/agent_workflow.py "$RILEY_SERVICE_URL" "$RILEY_MODEL" --bearer-env RILEY_TRIAL_TOKEN --seed 761 --history-entries 200 --out workflow.json`을 사용한다. 드라이버는 시스템 인증서 검증을 사용한다. 서비스 루트·경로 접두사·`/v1` 기점에서 인증된 스트리밍 요청이 도달하는 것을 로컬 TLS 서버로 확인했다. 실제 배포 대상의 노드 배치와 외부 경로는 별도로 검증한다. [드라이버](https://github.com/hkjeon13/riley/blob/596973bf4146a5f7615a77dcb9295ed319b3bb0f/benchmarks/live/agent_workflow.py)
 
 복구 드라이버의 후속 버전에서는 논리 작업 ID·턴별로 도구 입력과 실제 결과를 한 트랜잭션에 저장한다. 재시도 시 저장된 값을 읽어 모델에 전달한다. 로컬에서 8개 스레드의 중복 요청, 프로세스 재시작에 해당하는 저장소 재열기, 별도 작업 ID, 같은 키의 다른 입력 거부를 검증했다. 첫 GPU 장애 시험은 SQLite 효과의 중복 방지까지 확인한 버전이다. 도구 결과 재사용까지 포함한 GPU 재시험은 별도 결과로 기록한다. 시드 762·783·797의 자료명 누락에는 최종 턴에서 원본 ID의 인용 위치를 지정하는 후보를 대조하며, 처음 쓰는 시드 세 개도 같은 판정에 포함한다. [인용 후보의 등록 조건](../../benchmarks/evidence/20261124-agentic-serving/citation-registration.json)
 
@@ -90,7 +93,7 @@ python3 benchmarks/live/agent_fleet_replay.py inventory.json run-01.json \
   --policy round-robin --waves 1 2 4 8
 ```
 
-기본 정책은 순차 분배다. 제출 건수, 두 도구와 최종 답변의 검증 결과, 요청마다 선택한 복제본, 최종 답변 시작·완료 p95, 부하 구간의 GPU·시간당 목표 충족 작업 수를 남긴다. 노드 라벨과 GPU 수는 운영자가 제공한 값이다. 물리적으로 구분된 노드인지, GPU를 다른 복제본과 공유하는지는 배포 인벤토리와 대조해야 비용 분모를 해석할 수 있다. 활성 슬롯을 반영하는 후보를 시험할 때는 각 항목에 서버에 설정한 `max_active_sequences` 양의 정수를 추가한 뒤 `--policy capacity`를 사용한다. [재생 클라이언트](../../benchmarks/live/agent_fleet_replay.py)
+기본 정책은 순차 분배다. 제출 건수, 두 도구와 최종 답변의 검증 결과, 요청마다 선택한 복제본, 최종 답변 시작·완료 p95, 부하 구간의 GPU·시간당 목표 충족 작업 수를 남긴다. 노드 라벨과 GPU 수는 운영자가 제공한 값이다. 물리적으로 구분된 노드인지, GPU를 다른 복제본과 공유하는지는 배포 인벤토리와 대조해야 비용 분모를 해석할 수 있다. 활성 슬롯을 반영하는 후보를 시험할 때는 각 항목에 서버에 설정한 `max_active_sequences` 양의 정수를 추가한 뒤 `--policy capacity`를 사용한다. [재생 클라이언트](https://github.com/hkjeon13/riley/blob/596973bf4146a5f7615a77dcb9295ed319b3bb0f/benchmarks/live/agent_fleet_replay.py)
 
 앱이 확정된 도구 호출을 직접 수행하는 배포는 같은 인벤토리·도착 순서·시드로 두 모드를 재생한다. 다음 예에서 각 모드는 44개 작업을 제출한다. 도구 두 단계는 정상 실행하고 최종 답변을 스트리밍으로 받는다. 동일 부하의 실제 운영 비교에는 모드마다 같은 초기 캐시 상태를 준비하고 실행 순서를 뒤집어 반복한다.
 
@@ -101,7 +104,7 @@ python3 benchmarks/live/agent_fleet_replay.py inventory.json app.json --waves 4 
 
 작업마다 예정 도착 시각과 실제 시작의 차이(`start_lag_ms`)를 남긴다. `scheduled_first_p95_ms`와 `scheduled_last_p95_ms`는 기본 정답을 충족한 작업의 예정 도착부터 첫·마지막 콘텐츠까지이고, `scheduled_slo_completed`는 전체 제출 중 정답과 첫 콘텐츠 10초·마지막 18초·콘텐츠 간격 p95 150ms를 모두 지킨 건수다. `scheduled_warm_goodput_per_gpu_hour`는 이 건수를 관측 시간과 배정 GPU 수로 나눈다. 같은 크기의 부하를 반복해도 각 작업 ID와 시드는 고유하다. 운영 비교는 제출 건수와 목표 충족 건수를 함께 읽어 실패 요청까지 반영한다.
 
-로컬 HTTP 복제본 두 개로 CLI를 실행해 앱 모드 24개 작업에서 최종 모델 요청 24회, 기본 모드 3개 작업에서 모델 요청 9회를 수신했다. 시작 지연을 주입한 별도 테스트에서 실제 시작 기준으로 통과한 한 건이 예정 도착 기준으로는 기한을 넘겼다. 이 시험의 검증 범위는 클라이언트의 전송·집계다. 물리 다중 노드의 성능과 장애 복구는 운영 인벤토리에서 측정해야 한다. [검증 코드](../../benchmarks/evidence/20261124-agentic-serving/test_named_fleet.py)
+로컬 HTTP 복제본 두 개로 CLI를 실행해 앱 모드 24개 작업에서 최종 모델 요청 24회, 기본 모드 3개 작업에서 모델 요청 9회를 수신했다. 시작 지연을 주입한 별도 테스트에서 실제 시작 기준으로 통과한 한 건이 예정 도착 기준으로는 기한을 넘겼다. 이 시험의 검증 범위는 클라이언트의 전송·집계다. 물리 다중 노드의 성능과 장애 복구는 운영 인벤토리에서 측정해야 한다. [검증 코드](https://github.com/hkjeon13/riley/blob/596973bf4146a5f7615a77dcb9295ed319b3bb0f/benchmarks/evidence/20261124-agentic-serving/test_named_fleet.py)
 
 같은 체크포인트의 네이티브 프로파일러를 준비하면 실제 HTTP 경로에서 복제본별·작업별 준비 예산을 지정할 수 있다. 다음 예에서 단위는 16토큰 블록이다. 앱은 이미 결정된 도구를 직접 실행하고 첫 도구 대기 중 준비 요청을 최대 640토큰으로 제한한다. 복제본이 여러 개면 이 옵션의 기본 배치는 세션 고정이다.
 
@@ -308,13 +311,13 @@ python3 benchmarks/live/summarize_agent_workflow.py run-01.json \
   benchmarks/evidence/20261124-agentic-serving/registration.json
 ```
 
-네 구간은 선행 모델 호출과 클라이언트 처리, 도구 실행 대기, 최종 요청 제출부터 첫 가시 콘텐츠, 첫 콘텐츠부터 마지막 콘텐츠까지다. 첫 구간에는 라우팅·호출 사이의 시간도 들어간다. 세 번째 구간은 HTTP·대기·prefill을 포함한다. 각 작업의 네 값은 해당 작업의 실제 완료 시간과 합계가 맞으며, 구간별 p95는 서로 다른 작업에서 나올 수 있다. 이전 기록에 시각이 부족하면 해당 작업의 분해 값을 비워 두고 완료·실패 분모는 유지한다. 두 A100에서 기록한 6개 기동, 90개 제출 중 성공 78개 전부에서 합계를 검산했다. [분해 도구](../../benchmarks/live/summarize_agent_workflow.py) · [원본 대조 결과](../../benchmarks/evidence/20261124-agentic-serving/fleet-breakdown-verified.json)
+네 구간은 선행 모델 호출과 클라이언트 처리, 도구 실행 대기, 최종 요청 제출부터 첫 가시 콘텐츠, 첫 콘텐츠부터 마지막 콘텐츠까지다. 첫 구간에는 라우팅·호출 사이의 시간도 들어간다. 세 번째 구간은 HTTP·대기·prefill을 포함한다. 각 작업의 네 값은 해당 작업의 실제 완료 시간과 합계가 맞으며, 구간별 p95는 서로 다른 작업에서 나올 수 있다. 이전 기록에 시각이 부족하면 해당 작업의 분해 값을 비워 두고 완료·실패 분모는 유지한다. 두 A100에서 기록한 6개 기동, 90개 제출 중 성공 78개 전부에서 합계를 검산했다. [분해 도구](https://github.com/hkjeon13/riley/blob/596973bf4146a5f7615a77dcb9295ed319b3bb0f/benchmarks/live/summarize_agent_workflow.py) · [원본 대조 결과](../../benchmarks/evidence/20261124-agentic-serving/fleet-breakdown-verified.json)
 
 `reported_final_prefix_cache`는 서버가 최종 요청의 캐시 사용량을 보고한 작업만 모아 입력·적중·미적중 토큰 합계와 토큰 가중 적중률을 계산한다. 위의 Riley 성공 78건에서는 원래 사용량과 합계가 맞았다. 사용량 세부 정보가 없는 vLLM 원본 5건에서는 보고 건수 0, 미보고 건수 5, 적중 토큰은 `null`이었다.
 
 ### 여러 라우터가 동일한 GPU 풀을 사용할 때
 
-`agent_fleet_replay.py`의 `--policy observed-capacity`로 각 엔드포인트의 `/readyz` 부하 정보를 쓰는 실험을 재현할 수 있다. 인벤토리는 각 복제본의 `url`, `node`, `gpu_count`, `max_active_sequences`를 지정한다. 인증을 쓰면 `bearer_env`에 환경변수 이름을 넣는다. 같은 모델·테넌트의 요청을 해당 인벤토리의 모든 복제본이 처리할 수 있어야 한다. [인벤토리 사용법](#배포한-엔드포인트에서-같은-연쇄를-재생하는-방법) · [실험 코드](../../benchmarks/live/agent_fleet_replay.py)
+`agent_fleet_replay.py`의 `--policy observed-capacity`로 각 엔드포인트의 `/readyz` 부하 정보를 쓰는 실험을 재현할 수 있다. 인벤토리는 각 복제본의 `url`, `node`, `gpu_count`, `max_active_sequences`를 지정한다. 인증을 쓰면 `bearer_env`에 환경변수 이름을 넣는다. 같은 모델·테넌트의 요청을 해당 인벤토리의 모든 복제본이 처리할 수 있어야 한다. [인벤토리 사용법](#배포한-엔드포인트에서-같은-연쇄를-재생하는-방법) · [실험 코드](https://github.com/hkjeon13/riley/blob/596973bf4146a5f7615a77dcb9295ed319b3bb0f/benchmarks/live/agent_fleet_replay.py)
 
 GPU가 포화될 때 상태 신호의 도착 시간도 검증해야 한다. 현재 재생 클라이언트는 라우터마다 최대 8개 복제본을 동시에 조회하고, 한 라운드가 끝난 뒤 100ms 쉬며, 500ms가 지난 표본은 사용하지 않는다. 복제본과 라우터 수가 늘면 조회량도 함께 증가한다. 실제 클러스터에서는 결정 시 표본 나이, 오래된 표본을 사용하지 못한 비율, 상태 조회에 사용한 HTTP 용량, 라우터 간 동시 배치 충돌, 실제로 큐에 들어간 시간을 측정한다. 전용 상태 포트나 노드별 수집기를 채택할지는 이 측정과 장애 복구 결과로 결정한다. [단일 호스트에서 확인한 포화 현상](04-replicas-and-tenants.md#서로-다른-클라이언트가-한-복제본을-채울-때)
 
@@ -335,7 +338,7 @@ GPU가 포화될 때 상태 신호의 도착 시간도 검증해야 한다. 현�
 
 ### 서버가 POST 본문보다 먼저 보낸 HTTP 429 기록
 
-클라이언트가 요청 본문을 쓰기 전에 Riley의 HTTP 접수 대기열이 가득 차면 리스너가 바로 429를 전송하고 연결을 닫을 수 있다. 이때 이전 재생 클라이언트는 본문 쓰기의 `BrokenPipeError`에서 종료돼 같은 연결에 도착한 응답을 읽지 못했다. 재생 클라이언트가 이 오류에 한해 같은 연결에서 최대 250ms 동안 이미 전송된 오류 응답을 읽도록 변경했다. 읽어 낸 상태 코드만 기록하고 POST 재전송은 0회다. 오류 응답을 확인할 수 없는 경우는 전송 실패로 집계한다. [재생 클라이언트](../../benchmarks/live/agent_workflow.py) · [사전 등록](../../benchmarks/evidence/20261124-agentic-serving/early-rejection-registration.json)
+클라이언트가 요청 본문을 쓰기 전에 Riley의 HTTP 접수 대기열이 가득 차면 리스너가 바로 429를 전송하고 연결을 닫을 수 있다. 이때 이전 재생 클라이언트는 본문 쓰기의 `BrokenPipeError`에서 종료돼 같은 연결에 도착한 응답을 읽지 못했다. 재생 클라이언트가 이 오류에 한해 같은 연결에서 최대 250ms 동안 이미 전송된 오류 응답을 읽도록 변경했다. 읽어 낸 상태 코드만 기록하고 POST 재전송은 0회다. 오류 응답을 확인할 수 없는 경우는 전송 실패로 집계한다. [재생 클라이언트](https://github.com/hkjeon13/riley/blob/596973bf4146a5f7615a77dcb9295ed319b3bb0f/benchmarks/live/agent_workflow.py) · [사전 등록](../../benchmarks/evidence/20261124-agentic-serving/early-rejection-registration.json)
 
 A100 두 장에서 기존 스트림 8개를 유지하고 복제본당 한꺼번에 160개씩 요청했다. 양쪽 GPU에서 클라이언트 버전을 교환했고 출력 한도 16·64토큰을 시험했다. 버전별 제출 640건과 실제 생성 완료 516건은 같았다. 기존 클라이언트는 HTTP 429를 31건, 상태 코드가 없는 쓰기 실패를 93건 기록했다. 변경 후에는 429를 124건 기록했고, 이 중 93건은 쓰기 실패 직후 같은 연결에서 읽은 서버의 실제 응답이었다. 이 측정이 개선한 지표는 **과부하 거절 분류**다. [1,280건 재집계](../../benchmarks/evidence/20261124-agentic-serving/early-rejection-verified.json) · [원본과 실행한 두 클라이언트](../../benchmarks/evidence/20261124-agentic-serving/early-rejection-raw.tar.gz)
 

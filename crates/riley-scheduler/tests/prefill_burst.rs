@@ -184,3 +184,38 @@ fn a_steady_budget_must_be_positive_and_below_the_iteration_budget() {
         ));
     }
 }
+
+#[test]
+fn measured_budget_caps_mixed_steps_and_leaves_idle_steps_open() {
+    let mut scheduler = scheduler(None);
+    scheduler.configure_step_time(100.try_into().unwrap(), &[4, 8, 16]);
+    for _ in 0..3 {
+        for (rows, duration) in [(4, 80), (8, 130), (16, 200)] {
+            scheduler.observe_step_time(
+                rows,
+                riley_scheduler::IterationMetricSample {
+                    batch_size: 1,
+                    prefill_tokens: rows,
+                    decode_tokens: 0,
+                    gpu_execution_ns: duration,
+                    scheduler_cpu_ns: 0,
+                    gpu_idle_gap_ns: 0,
+                },
+            );
+        }
+    }
+    let id = submit(&mut scheduler, 8, 1);
+    let idle = plan(&mut scheduler, 2);
+    assert_eq!(idle.total_tokens(), 8);
+    settle(&mut scheduler, &idle, 3);
+    submit(&mut scheduler, 32, 4);
+    for turn in 0..8 {
+        let mixed = plan(&mut scheduler, 5 + 2 * turn);
+        assert_eq!(mixed.decode_items()[0].request_id(), id);
+        assert_eq!(mixed.total_tokens(), 4);
+        settle(&mut scheduler, &mixed, 6 + 2 * turn);
+    }
+    let progress = plan(&mut scheduler, 21);
+    assert_eq!(progress.decode_items()[0].request_id(), id);
+    assert_eq!(progress.prefill_items()[0].input_tokens().len(), 8);
+}

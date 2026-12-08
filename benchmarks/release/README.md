@@ -1,5 +1,8 @@
 # Release performance regression gate
 
+> Historical run instructions. Use the tooling from the revision recorded by
+> the run. See the [pre-migration tree](https://github.com/hkjeon13/riley/tree/596973bf4146a5f7615a77dcb9295ed319b3bb0f).
+
 `performance-baseline-v1.json` freezes the accepted PR15 command-batch result
 for the single supported release lane: SmolLM2-135M BF16, concurrency 1,
 prompt 128/output 32 greedy, on the pinned `server-4096` RTX 4090 environment.

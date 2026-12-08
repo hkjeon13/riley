@@ -1,5 +1,8 @@
 # Reconstructed runtime Python prerequisite
 
+> Historical run instructions. Use the tooling from the revision recorded by
+> the run. See the [pre-migration tree](https://github.com/hkjeon13/riley/tree/596973bf4146a5f7615a77dcb9295ed319b3bb0f).
+
 The reconstructed-runtime A/B materializer delegates to reviewed PR16 replay
 code that imports `tomllib`. The remote host's ambient `/usr/bin/python3.10`
 must therefore remain a fail-closed controller only; it cannot perform a full

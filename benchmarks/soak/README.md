@@ -1,5 +1,8 @@
 # PR-16 reliability soak
 
+> Historical run instructions. Use the tooling from the revision recorded by
+> the run. See the [pre-migration tree](https://github.com/hkjeon13/riley/tree/596973bf4146a5f7615a77dcb9295ed319b3bb0f).
+
 `reliability-soak-v1.json` is the versioned release workload and
 `ci/run_release_soak.sh` is its Python-free host driver. The driver starts the
 real `riley serve` executable with explicit
@@ -78,7 +81,7 @@ request, KV, allocation and counter fields are nonnegative integers:
 
 `batch_shapes` contains the degradation flag, the last observed shape, the
 number of configured buckets, and a fixed list of ten bucket entries. Unused
-entries are zeroed. The [checker](../scripts/check_reliability_soak.py) verifies
+entries are zeroed. The [checker](https://github.com/hkjeon13/riley/blob/596973bf4146a5f7615a77dcb9295ed319b3bb0f/benchmarks/scripts/check_reliability_soak.py) verifies
 the complete object, including consistency of the latest committed shape and
 the sample counts and timing fields for each bucket.
 
